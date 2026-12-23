@@ -5,7 +5,7 @@ const NOMI = { 13: 'Tredicesima', 14: 'Quattordicesima' };
 MESI.forEach((m, i) => NOMI[i + 1] = m);
 const ORDINE = [1,2,3,4,5,6,14,7,8,9,10,11,12,13];
 // imp = retribuzione imponibile, non = non imponibile, rim = rimborso, prev = contributi, fisc = tasse
-const TIPI = { imp: 'Retribuzione imponibile', non: 'Retribuzione fuori imponibile', rim: 'Rimborso', prev: 'Trattenuta previdenziale', fisc: 'Trattenuta fiscale' };
+const TIPI = { base: 'Componente della paga base', imp: 'Retribuzione imponibile', non: 'Retribuzione fuori imponibile', rim: 'Rimborso', prev: 'Trattenuta previdenziale', fisc: 'Trattenuta fiscale' };
 const VOCI_BASE = [
   ['base','Paga base','imp'],['superm','Superminimo','imp'],['patto','Patto non concorrenza','imp'],['straord','Straordinario','imp'],
   ['arretrati','Contratto anni precedenti','imp'],['premio','Premio','imp'],['festiv','Festività non godute','imp'],['malattia','Malattia','imp'],
@@ -13,6 +13,20 @@ const VOCI_BASE = [
   ['r730','Rimborso 730','rim'],['km','Rimborso chilometrico','rim'],['trasf','Trasferta','rim'],['spese','Rimborso spese','rim'],['vari','Rimborsi vari','rim'],
   ['prev','Tratt. previdenziali','prev'],['regap','Add. regionale IRPEF a.p.','fisc'],['comap','Add. comunale IRPEF a.p.','fisc'],['comac','Add. comunale IRPEF a.c.','fisc'],['irpef','Ritenute IRPEF','fisc'],
 ].map(([id, n, k]) => ({ id, n, k }));
+// Componenti della paga base (g = voce che compongono, da = primo anno in cui compaiono).
+// Se in un mese ne è compilata almeno una, la loro somma sostituisce la paga base unica.
+const DAL = 2027;
+const COMPONENTI = [['b-min','Minimo contrattuale'],['b-cont','Contingenza'],['b-scatti','Scatti di anzianità'],['b-edr','EDR']].map(([id, n]) => ({ id, n, k: 'imp', g: 'base', da: DAL }));
+VOCI_BASE.splice(1, 0, ...COMPONENTI);
+const tipo = v => v.g ? 'base' : v.k;
+const conTipo = (v, t) => { const { g, da, ...r } = v; return t === 'base' ? { ...r, k: 'imp', g: 'base', da: DAL } : { ...r, k: t }; };
+const visibile = (v, a, r) => !v.da || a >= v.da || !!r?.v[v.id];
+// Aggiunge a un archivio più vecchio le voci di base introdotte dopo.
+function completa(S) {
+  const manca = VOCI_BASE.filter(v => !S.voci.l.some(x => x.id === v.id)); if (!manca.length) return S;
+  const l = S.voci.l.slice(), i = l.findIndex(v => v.id === 'base');
+  l.splice(i + 1, 0, ...manca.map(v => ({ ...v }))); S.voci = { t: S.voci.t, l }; return S;
+}
 const RICORRENTI = ['base','superm','patto','prev','regap','comap','comac','irpef'];
 
 const nuovoStato = () => ({ v: 1, voci: { t: 0, l: VOCI_BASE.map(v => ({ ...v })) }, par: { t: 0, km: 0.4, trasf: 15, auto: 12 }, m: {} });
@@ -28,17 +42,19 @@ function unisci(a, b) {
   for (const k in o.m) for (const id in o.m[k].v) usate.add(id);
   const persi = altra.l.filter(v => !ids.has(v.id) && usate.has(v.id));
   if (persi.length) o.voci = { t: o.voci.t, l: [...o.voci.l, ...persi] };
-  return o;
+  return completa(o);
 }
 
 // Calcoli di uno o più cedolini sommati insieme.
 function calcola(S, chiavi) {
-  const o = { lordo: 0, retr: 0, rimb: 0, prev: 0, fisc: 0, imponibile: 0, reale: 0, piena: false, voci: {} };
+  const o = { lordo: 0, retr: 0, rimb: 0, prev: 0, fisc: 0, imponibile: 0, reale: 0, base: 0, piena: false, stima: false, voci: {} };
   for (const k of chiavi) {
     const r = S.m[k]; if (!r) continue;
-    let base = 0, prev = 0, toltiReale = 0;
+    let base = 0, prev = 0, toltiReale = 0; const divisa = S.voci.l.some(x => x.g && r.v[x.id]);
+    if (r.st === 's' && Object.keys(r.v).length) o.stima = true;
     for (const x of S.voci.l) {
-      const n = r.v[x.id] || 0; if (!n) continue;
+      const n = r.v[x.id] || 0; if (!n || (x.id === 'base' && divisa)) continue;
+      if (x.g) o.voci[x.g] = (o.voci[x.g] || 0) + n;
       o.piena = true; o.voci[x.id] = (o.voci[x.id] || 0) + n;
       if (x.k === 'prev') { prev += n; continue; }
       if (x.k === 'fisc') { o.fisc += n; continue; }
@@ -46,7 +62,7 @@ function calcola(S, chiavi) {
       if (x.k === 'rim') { o.rimb += n; toltiReale += x.id === 'km' ? n * S.par.auto / 100 : x.id === 'trasf' ? 0 : n; }
       else { o.retr += n; if (x.k === 'imp') base += n; }
     }
-    o.prev += prev; o.reale -= toltiReale;
+    o.base += base; o.prev += prev; o.reale -= toltiReale;
     o.imponibile += r.imp != null ? r.imp : base - prev;
   }
   o.tratt = o.prev + o.fisc;
@@ -66,8 +82,54 @@ const calcAnno = (S, a, fino = 12) => calcola(S, Array.from({ length: fino }, (_
 const MISURE = { netto: 'Totale netto', reale: 'Netto reale', senza: 'Netto senza rimborsi', lordo: 'Totale lordo', imponibile: 'Imponibile', tratt: 'Totale trattenute', perc: 'Tasse su imponibile (%)', giorni: 'Giorni di trasferta', kmtot: 'Chilometri' };
 const valore = (c, mis) => mis.startsWith('v:') ? (c.voci[mis.slice(2)] || 0) : c[mis];
 const anniConDati = S => [...new Set(Object.keys(S.m).filter(k => Object.keys(S.m[k].v).length).map(k => +k.slice(0, 4)))].sort();
-const ultimoMese = (S, a) => { for (let m = 12; m; m--) if (calcMese(S, a, m).piena) return m; return 0; };
+// Ultimo mese compilato; senza stime, salvo richiesta.
+const ultimoMese = (S, a, stime = false) => { for (let m = 12; m; m--) { const c = calcMese(S, a, m); if (c.piena && (stime || !c.stima)) return m; } return 0; };
 const variaz = (n, p) => p ? (n / p - 1) * 100 * Math.sign(p) : null;
+
+// ---------- Stime ----------
+// Restituisce i mesi mancanti di un anno, stimati. Non tocca mesi inseriti, confermati o stime ritoccate a mano.
+const MEDIE = ['straord','km','trasf','spese'], ESCLUSE = ['arretrati','malattia','inps','cig','r730','vari'], ADDIZ = ['regap','comap','comac'];
+const vuota = r => !r || !Object.keys(r.v).length;
+const daStimare = (S, a) => ORDINE.map(k => chiave(a, k)).filter(k => vuota(S.m[k]) || (S.m[k].st === 's' && !S.m[k].ed));
+function stima(S, anno) {
+  const W = { ...S, m: { ...S.m } }, out = {}, daFare = new Set(daStimare(S, anno)); for (const k of daFare) delete W.m[k];
+  const buono = r => !vuota(r) && (r.st !== 's' || r.ed), vero = (a, m) => { const c = calcMese(W, a, m); return c.piena && !c.stima ? c : null; };
+  const comps = S.voci.l.filter(v => v.g), fisse = ['base', 'superm', 'patto', ...comps.map(v => v.id)], metti = (v, id, n) => { n = r2(n); if (n) v[id] = n; };
+  for (let m = 1; m <= 12; m++) {
+    const ks = chiaviMese(anno, m), mancano = ks.filter(k => daFare.has(k)); if (!mancano.length) continue;
+    // ultimo mese utile per le voci fisse, ultimi 12 mesi veri per medie e aliquote
+    let rif = null, chi = null; const ult = [];
+    for (let i = 1, a = anno, q = m; i <= 36; i++) { if (!--q) { q = 12; a--; } const r = W.m[chiave(a, q)]; if (!rif && buono(r) && calcola(W, [chiave(a, q)]).voci.base) { rif = r; chi = chiave(a, q); } const c = vero(a, q); if (c && ult.length < 12) ult.push(c); }
+    if (!rif) continue;
+    const somma = f => ult.reduce((t, c) => t + (f(c) || 0), 0), baseOra = calcola(W, [chi]).voci.base;
+    let ap = null, ya = anno; while (!ap && --ya > anno - 6) ap = vero(ya, m);
+    for (const key of mancano) {
+      const k = +key.slice(5), v = {};
+      let ra = null, y = anno; while (--y > anno - 6 && !ra) { const r = W.m[chiave(y, k)]; if (buono(r)) ra = { r, y }; }
+      if (k > 12) { // 13ª e 14ª: come l'ultima ricevuta, rapportata alla paga base di oggi
+        if (!ra) continue;
+        const allora = calcola(W, [chiave(ra.y, k === 14 ? 6 : 12)]).voci.base || baseOra, f = baseOra / allora, tot = calcola(W, [chiave(ra.y, k)]).voci.base || 0, div = comps.some(c => rif.v[c.id]);
+        if (div) for (const c of comps) metti(v, c.id, (rif.v[c.id] || 0) * tot * f / baseOra); else metti(v, 'base', tot * f);
+        for (const x of S.voci.l) if (x.k === 'imp' && x.id !== 'base' && !x.g && !ESCLUSE.includes(x.id)) metti(v, x.id, (ra.r.v[x.id] || 0) * f);
+      } else {
+        for (const id of fisse) metti(v, id, rif.v[id] || 0);
+        if (ult.length) for (const id of MEDIE) { let n = somma(c => c.voci[id]) / ult.length; const u = id === 'trasf' ? S.par.trasf : id === 'km' ? S.par.km : 0; metti(v, id, u ? Math.round(n / u) * u : n); }
+        for (const x of S.voci.l) if (['imp', 'non', 'rim'].includes(x.k) && ![...fisse, ...MEDIE, ...ESCLUSE].includes(x.id)) metti(v, x.id, ra?.r.v[x.id] || 0);
+      }
+      W.m[key] = { v, st: 's', t: 0 }; out[key] = W.m[key];
+    }
+    // trattenute sull'intero mese (con 13ª o 14ª), meno quelle già registrate
+    const dove = mancano.find(k => out[k]); if (!dove) continue;
+    const agg = (id, n) => metti(out[dove].v, id, n - (calcMese(W, anno, m).voci[id] || 0)), bs = somma(c => c.base), im = somma(c => c.imponibile);
+    for (const x of S.voci.l) if (x.k === 'prev' && bs) agg(x.id, calcMese(W, anno, m).base * somma(c => c.voci[x.id]) / bs);
+    const imp = calcMese(W, anno, m).imponibile;
+    for (const x of S.voci.l) if (x.k === 'fisc') {
+      if (x.id === 'irpef') agg('irpef', imp * (ap && ap.imponibile ? (ap.voci.irpef || 0) / ap.imponibile : im ? somma(c => c.voci.irpef) / im : 0));
+      else { const p = ap?.voci[x.id] || 0; let ora = 0; if (p && ADDIZ.includes(x.id)) for (let q = m - 1; q && !ora; q--) ora = vero(anno, q)?.voci[x.id] || 0; agg(x.id, ora || p); }
+    }
+  }
+  return out;
+}
 
 // Numeri all'italiana, con somme: "1.234,56", "6,42+55", "-12". Vuoto = null, errore = NaN.
 function leggiNumero(s) {
@@ -109,7 +171,7 @@ const ALFA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const nuovoCodice = () => [...caso(24)].map(b => ALFA[b & 31]).join('').match(/.{4}/g).join('-');
 const pulisciCodice = s => s.toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
 const cifraStato = async (dk, S) => cifra(dk, te.encode(JSON.stringify(S)));
-const decifraStato = async (dk, o) => { const s = JSON.parse(td.decode(await decifra(dk, o))); if (s.v !== 1 || !s.m || !s.voci || !s.par) throw new Error('formato'); return s; };
+const decifraStato = async (dk, o) => { const s = JSON.parse(td.decode(await decifra(dk, o))); if (s.v !== 1 || !s.m || !s.voci || !s.par) throw new Error('formato'); return completa(s); };
 
 // ---------- Lettura Excel, tutta nel dispositivo ----------
 async function leggiZip(buf) {

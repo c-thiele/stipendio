@@ -171,7 +171,7 @@ async function aprilo() {
 }
 async function entra() {
   const a = anniConDati(S); if (a.length && !a.includes(anno)) anno = a.at(-1);
-  if (a.length) mens = ultimoMese(S, anno) || mens;
+  if (a.length) mens = ultimoMese(S, anno) || (ultimoMese(S, anno, true) ? 1 : mens);
   vista = 'riepilogo'; $('nav').hidden = false; stato(''); disegna(); attivita();
   if (fileH && await permessoFile(false)) sincronizza(); else if (fileH) stato('File da ricollegare');
 }
@@ -201,39 +201,40 @@ const vuoto = () => `<div class="wrap vuoto"><h1>L’archivio è vuoto</h1><p>Po
 // ---------- Riepilogo ----------
 function vRiepilogo() {
   const tutti = anniConDati(S); if (!tutti.length) return vuoto();
-  const m = ultimoMese(S, anno), vv = c => valore(c, mis), nome = MISURE[mis];
+  const veri = ultimoMese(S, anno), m = veri || ultimoMese(S, anno, true), vv = c => valore(c, mis), nome = MISURE[mis], conSt = MESI.some((_, i) => calcMese(S, anno, i + 1).stima);
+  const invito = anno >= oggi.getFullYear() && daStimare(S, anno).some(k => vuota(S.m[k])) ? `<button data-stima>Stima i mesi mancanti del ${anno}</button>` : '';
   const testa = `<div class="row sp"><h1>Riepilogo</h1><div class="row">${selMis(false)}${selAnno()}</div></div>`;
-  if (!m) return `<div class="band"><div class="wrap">${testa}<p class="dim" style="margin-top:20px">Nel ${anno} non c’è ancora nessun cedolino.</p></div></div>`;
+  if (!m) return `<div class="band"><div class="wrap">${testa}<p class="dim" style="margin-top:20px">Nel ${anno} non c’è ancora nessun cedolino.</p><div class="row" style="margin-top:16px">${invito}</div></div></div>`;
   const c = calcMese(S, anno, m), pr = m > 1 ? calcMese(S, anno, m - 1) : calcMese(S, anno - 1, 12), ap = calcMese(S, anno - 1, m);
   const y = calcAnno(S, anno, m), yp = calcAnno(S, anno - 1, m), quota = mis === 'perc';
   const rig = (t, a, b) => `<div><dt>${t}</dt><dd>${!b.piena || vv(a) == null || vv(b) == null ? '–' : `<span class="${cls(vv(a) - vv(b))}">${seg(vv(a) - vv(b), quota || mis === 'giorni' || mis === 'kmtot' ? f1 : fE)}</span> <span class="dim">${quota ? 'punti' : pct(variaz(vv(a), vv(b)))}</span>`}</dd></div>`;
   const max = Math.max(...tutti.map(a => Math.abs(vv(calcAnno(S, a)) || 0)), 1);
-  const tot = calcAnno(S, anno), tp = calcAnno(S, anno - 1, m);
+  const tot = y, intero = calcAnno(S, anno), intp = calcAnno(S, anno - 1), tp = calcAnno(S, anno - 1, m);
   const comp = [['Retribuzione', 'retr'], ['Rimborsi', 'rimb'], ['Trattenute previdenziali', 'prev'], ['Trattenute fiscali', 'fisc'], ['Totale netto', 'netto']];
-  return `<div class="band"><div class="wrap">${testa}<div class="hero"><div><p>${nome}, ${nomeM(m).toLowerCase()} ${anno}</p><div class="num">${fmtMis(vv(c), mis)}</div><dl class="kv">
-    ${rig('Sul mese precedente', c, pr)}${rig(`Su ${MESI[m - 1].toLowerCase()} ${anno - 1}`, c, ap)}<div><dt>Da gennaio</dt><dd>${fmtMis(vv(y), mis)}</dd></div>${rig(`Sullo stesso periodo ${anno - 1}`, y, yp)}</dl></div>
-    <div><div class="row sp"><div class="leg"><span><i style="background:#ff5c97"></i>${anno}</span><span><i style="background:#7f90c4"></i>${anno - 1}</span></div>${quota ? '' : segm('modoG', modoG, { mese: 'Mese', prog: 'Progressivo' })}</div><svg class="ch" id="graf" role="img" aria-label="${esc(nome)} per mese, ${anno} e ${anno - 1}. I valori sono nella vista Confronto."></svg></div></div></div></div>
-  <div class="wrap"><div class="two"><section><h2>${nome} per anno</h2><div class="bars">${tutti.slice().reverse().map(a => { const n = vv(calcAnno(S, a)), p = calcAnno(S, a - 1, ultimoMese(S, a)); return `<div class="${a === anno ? 'on' : ''}"><b>${a}</b><div class="b"><i style="width:${Math.max(0, (n || 0) / max * 100)}%"></i></div><span>${fmtMis(n, mis)}</span><span class="${p.piena && !quota ? cls(n - vv(p)) : ''}">${p.piena && !quota ? pct(variaz(n, vv(p))) : ''}</span></div>`; }).join('')}</div><p class="dim s" style="margin-top:12px">Variazione sull’anno precedente. Se un anno non è completo, il confronto è sugli stessi mesi.</p></section>
-  <section><h2>Come si forma il ${anno}</h2><table style="margin-top:12px"><thead><tr><th>Da gennaio a ${MESI[m - 1].toLowerCase()}</th><th>${anno}</th><th>${anno - 1}</th></tr></thead><tbody>${comp.map(([n, k]) => `<tr class="${k === 'netto' ? 'tot' : ''}"><td style="white-space:normal">${n}</td><td>${fE.format(tot[k])}</td><td>${tp.piena ? fE.format(tp[k]) : '–'}</td></tr>`).join('')}</tbody></table></section></div></div>`;
+  return `<div class="band"><div class="wrap">${testa}<div class="hero"><div>${veri ? '' : `<p>${nome}, previsione ${anno}</p><div class="num">${fmtMis(vv(intero), mis)}</div><dl class="kv">${rig(`Sul ${anno - 1}`, intero, intp)}</dl><p class="dim s">Sono tutte stime: diventano dati quando confermi i mesi.</p>`}<div${veri ? '' : ' hidden'}><p>${nome}, ${nomeM(m).toLowerCase()} ${anno}</p><div class="num">${fmtMis(vv(c), mis)}</div><dl class="kv">
+    ${rig('Sul mese precedente', c, pr)}${rig(`Su ${MESI[m - 1].toLowerCase()} ${anno - 1}`, c, ap)}<div><dt>Da gennaio</dt><dd>${fmtMis(vv(y), mis)}</dd></div>${rig(`Sullo stesso periodo ${anno - 1}`, y, yp)}${conSt ? `<div><dt>Previsione a fine anno</dt><dd>${fmtMis(vv(intero), mis)}</dd></div>` : ''}</dl></div>${invito ? `<div class="row" style="margin-top:14px">${invito}</div>` : ''}</div>
+    <div><div class="row sp"><div class="leg"><span><i style="background:#ff5c97"></i>${anno}</span><span><i style="background:#7f90c4"></i>${anno - 1}</span>${conSt ? '<span><i class="tr"></i>Stima</span>' : ''}</div>${quota ? '' : segm('modoG', modoG, { mese: 'Mese', prog: 'Progressivo' })}</div><svg class="ch" id="graf" role="img" aria-label="${esc(nome)} per mese, ${anno} e ${anno - 1}. I valori sono nella vista Confronto."></svg></div></div></div></div>
+  <div class="wrap"><div class="two"><section><h2>${nome} per anno</h2><div class="bars">${tutti.slice().reverse().map(a => { const ca = calcAnno(S, a), n = vv(ca), p = calcAnno(S, a - 1, ultimoMese(S, a, true)), q = ca.stima && !quota ? vv(calcAnno(S, a, ultimoMese(S, a))) || 0 : n; return `<div class="${a === anno ? 'on' : ''}"><b>${a}</b><div class="b"><i style="width:${Math.max(0, (q || 0) / max * 100)}%"></i>${ca.stima && n > q ? `<i class="tr" style="width:${(n - q) / max * 100}%"></i>` : ''}</div><span>${fmtMis(n, mis)}</span><span class="${p.piena && !quota ? cls(n - vv(p)) : ''}">${p.piena && !quota ? pct(variaz(n, vv(p))) : ''}</span></div>`; }).join('')}</div><p class="dim s" style="margin-top:12px">Variazione sull’anno precedente. Se un anno non è completo, il confronto è sugli stessi mesi.${tutti.some(a => calcAnno(S, a).stima) ? ' La parte tratteggiata è stimata.' : ''}</p></section>
+  <section><h2>Come si forma il ${anno}${veri ? '' : ', stima'}</h2><table style="margin-top:12px"><thead><tr><th>Da gennaio a ${MESI[m - 1].toLowerCase()}</th><th>${anno}</th><th>${anno - 1}</th></tr></thead><tbody>${comp.map(([n, k]) => `<tr class="${k === 'netto' ? 'tot' : ''}"><td style="white-space:normal">${n}</td><td>${fE.format(tot[k])}</td><td>${tp.piena ? fE.format(tp[k]) : '–'}</td></tr>`).join('')}</tbody></table></section></div></div>`;
 }
 function grafico() {
   const g = $('#graf'); if (!g || !S) return;
-  const W = g.clientWidth, H = g.clientHeight, L = 52, B = 26, T = 14, m = ultimoMese(S, anno), prog = modoG === 'prog' && mis !== 'perc'; if (!W) return;
+  const W = g.clientWidth, H = g.clientHeight, L = 52, B = 26, T = 14, m = ultimoMese(S, anno, true), prog = modoG === 'prog' && mis !== 'perc'; if (!W) return;
   const serie = (a, fino) => { let t = 0; return MESI.map((_, i) => { const c = calcMese(S, a, i + 1); if (i >= fino) return null; const v = valore(c, mis); if (prog) return r2(t += v || 0); return c.piena ? v : null; }); };
-  const A = serie(anno, m), P = serie(anno - 1, ultimoMese(S, anno - 1)), tut = [...A, ...P].filter(n => n != null);
+  const A = serie(anno, m), P = serie(anno - 1, ultimoMese(S, anno - 1, true)), sti = a => MESI.map((_, i) => calcMese(S, a, i + 1).stima), sA = sti(anno), sP = sti(anno - 1), tut = [...A, ...P].filter(n => n != null);
   const hi = Math.max(0, ...tut), lo = Math.min(0, ...tut), gr = (hi - lo || 1) / 4, e = 10 ** Math.floor(Math.log10(gr)), st = [1, 2, 2.5, 5, 10].map(k => k * e).find(k => k >= gr);
   const y1 = Math.ceil(hi / st) * st || st, y0 = Math.floor(lo / st) * st, Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B), bw = (W - L) / 12, X = i => L + bw * i;
   let h = ''; for (let v = y0; v <= y1 + st / 9; v += st) h += `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity="${Math.abs(v) < st / 9 ? .5 : .14}"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v >= 10000 ? f1.format(v / 1000) + 'k' : f0.format(v)}</text>`;
   MESI.forEach((n, i) => h += `<text x="${X(i) + bw / 2}" y="${H - 6}" text-anchor="middle">${W < 520 ? n[0] : n.slice(0, 3)}</text>`);
   const cA = '#ff5c97', cP = '#7f90c4';
-  if (prog) for (const [d, c] of [[P, cP], [A, cA]]) { const p = d.map((v, i) => v == null ? null : [X(i) + bw / 2, Y(v)]).filter(Boolean); if (p.length) h += `<polyline points="${p.map(q => q.join()).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/><circle cx="${p.at(-1)[0]}" cy="${p.at(-1)[1]}" r="5" fill="${c}" stroke="#0b1f4b" stroke-width="2"/>`; }
-  else { const w = Math.min(20, (bw - 8) / 2); [[P, cP, -w - 1], [A, cA, 1]].forEach(([d, c, dx]) => d.forEach((v, i) => { if (!v) return; const x = X(i) + bw / 2 + dx, a = Y(0), b = Y(v), k = Math.min(4, w / 2, Math.abs(a - b)), s = v > 0 ? 1 : -1; h += `<path fill="${c}" d="M${x} ${a}V${b + k * s}Q${x} ${b} ${x + k} ${b}H${x + w - k}Q${x + w} ${b} ${x + w} ${b + k * s}V${a}Z"/>`; })); }
+  if (prog) for (const [d, c, s] of [[P, cP, sP], [A, cA, sA]]) { const p = d.map((v, i) => v == null ? null : [X(i) + bw / 2, Y(v), s[i]]).filter(Boolean); if (p.length) h += p.slice(1).map((q, i) => `<line x1="${p[i][0]}" y1="${p[i][1]}" x2="${q[0]}" y2="${q[1]}" stroke="${c}" stroke-width="2" stroke-linecap="round"${q[2] ? ' stroke-dasharray="2 6"' : ''}/>`).join('') + `<circle cx="${p.at(-1)[0]}" cy="${p.at(-1)[1]}" r="5" fill="${c}" stroke="#0b1f4b" stroke-width="2"/>`; }
+  else { const w = Math.min(20, (bw - 8) / 2); [[P, cP, -w - 1, sP], [A, cA, 1, sA]].forEach(([d, c, dx, st]) => d.forEach((v, i) => { if (!v) return; const x = X(i) + bw / 2 + dx, a = Y(0), b = Y(v), k = Math.min(4, w / 2, Math.abs(a - b)), s = v > 0 ? 1 : -1; h += `<path fill="${c}"${st[i] ? ` fill-opacity=".3" stroke="${c}" stroke-dasharray="3 3"` : ''} d="M${x} ${a}V${b + k * s}Q${x} ${b} ${x + k} ${b}H${x + w - k}Q${x + w} ${b} ${x + w} ${b + k * s}V${a}Z"/>`; })); }
   g.innerHTML = h + `<rect id="hv" y="${T}" width="${bw}" height="${H - T - B}" fill="#fff" fill-opacity=".09" visibility="hidden"/>`;
   const tip = $('#tip'), via = () => { tip.hidden = true; $('#hv', g)?.setAttribute('visibility', 'hidden'); };
   g.onpointermove = g.onpointerdown = ev => {
     const i = Math.floor((ev.clientX - g.getBoundingClientRect().left - L) / bw); if (i < 0 || i > 11) return via();
     const r = $('#hv', g); r.setAttribute('x', X(i)); r.setAttribute('visibility', 'visible'); tip.hidden = false;
-    tip.innerHTML = `<b>${nomeM(i + 1)}</b><br>${anno}: ${fmtMis(A[i], mis)}<br>${anno - 1}: ${fmtMis(P[i], mis)}${A[i] != null && P[i] != null ? `<br>Differenza: ${seg(A[i] - P[i])}` : ''}`;
+    tip.innerHTML = `<b>${nomeM(i + 1)}</b><br>${anno}: ${fmtMis(A[i], mis)}${sA[i] ? ' (stima)' : ''}<br>${anno - 1}: ${fmtMis(P[i], mis)}${sP[i] ? ' (stima)' : ''}${A[i] != null && P[i] != null ? `<br>Differenza: ${seg(A[i] - P[i])}` : ''}`;
     tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, ev.clientX + 14)) + 'px'; tip.style.top = Math.max(8, ev.clientY - tip.offsetHeight - 12) + 'px';
   };
   g.onpointerleave = via;
@@ -241,14 +242,21 @@ function grafico() {
 
 // ---------- Inserimento ----------
 const k0 = () => chiave(anno, mens);
-const hint = id => S.m[chiave(anno - 1, mens)]?.v[id];
+const hint = id => calcola(S, [chiave(anno - 1, mens)]).voci[id];
+const statoM = k => { const r = S.m[chiave(anno, k)]; return vuota(r) ? '' : r.st === 'ok' ? 'ok' : r.st === 's' ? 'st' : 'ap'; };
+const NOMI_ST = { '': 'Vuoto', ap: 'Da confermare', st: 'Stima', ok: 'Confermato' };
+const chip = k => `${k === 13 ? '13ª' : k === 14 ? '14ª' : NOMI[k].slice(0, 3)}${statoM(k) === 'ok' ? ' ✓' : ''}`;
+// Aggiunge le stime di un anno ai dati (dentro a "cambia", che permette di annullare).
+function applicaStime(a) { const o = stima(S, a), t = Date.now(); for (const k in o) S.m[k] = { ...o[k], t, ...(S.m[k]?.nota && { nota: S.m[k].nota }) }; return Object.keys(o).length; }
+function stimaAnno() { if (!Object.keys(stima(S, anno)).length) return toast('Per stimare serve almeno un mese già inserito con la paga base.'); cambia(() => applicaStime(anno), `Mesi del ${anno} stimati`); }
 const perCampo = n => n == null ? '' : new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2, useGrouping: false }).format(n);
 const riga = (id, n, v, h) => `<div class="c"><label for="i-${esc(id)}">${esc(n)}</label><span class="pr">${h ? fE.format(h) : ''}</span><span class="in"><button class="pm" type="button" tabindex="-1" aria-label="Cambia segno">±</button><input id="i-${esc(id)}" data-c="${esc(id)}" inputmode="decimal" autocomplete="off" value="${perCampo(v)}"></span></div>`;
 function vMese() {
-  const r = S.m[k0()] || { v: {} }, sez = (t, ks) => `<section><h3>${t}</h3>${S.voci.l.filter(v => ks.includes(v.k)).map(v => riga(v.id, v.n, r.v[v.id], hint(v.id))).join('')}</section>`;
+  const r = S.m[k0()] || { v: {} }, div = S.voci.l.some(v => v.g && visibile(v, anno, r));
+  const sez = (t, ks) => `<section><h3>${t}</h3>${S.voci.l.filter(v => ks.includes(v.k) && !v.g).map(v => v.id === 'base' && div ? `<div class="grp"><div class="row sp"><b>${esc(v.n)}</b><b id="somma"></b></div><p class="dim s">Compila le componenti come in busta. Finché sono vuote vale l’importo unico.</p>${S.voci.l.filter(x => x.g && visibile(x, anno, r)).map(x => riga(x.id, x.n, r.v[x.id], hint(x.id))).join('')}${riga('base', 'Importo unico, non suddiviso', r.v.base, hint('base'))}</div>` : riga(v.id, v.n, r.v[v.id], hint(v.id))).join('')}</section>`;
   return `<div class="wrap"><div class="row sp"><h1>${NOMI[mens]} ${anno}</h1>${selAnno()}</div>
-  <div class="mesi" id="mesi">${ORDINE.map(k => `<button data-k="${k}" class="${Object.keys(S.m[chiave(anno, k)]?.v || {}).length ? 'f' : ''}" aria-pressed="${k === mens}" aria-label="${NOMI[k]}">${k === 13 ? '13ª' : k === 14 ? '14ª' : NOMI[k].slice(0, 3)}</button>`).join('')}</div>
-  <div class="form"><div class="pan" id="tot"></div><div class="campi"><div class="row no"><button id="copia">Copia le voci fisse dal mese precedente</button><button id="svuota">Svuota</button></div>
+  <div class="mesi" id="mesi">${ORDINE.map(k => `<button data-k="${k}" class="${statoM(k)}" aria-pressed="${k === mens}" aria-label="${NOMI[k]}, ${NOMI_ST[statoM(k)].toLowerCase()}">${chip(k)}</button>`).join('')}</div>
+  <div class="form"><div class="pan" id="tot"></div><div class="campi"><div class="stm" id="stm"><div><b></b><p class="s"></p></div><div class="row"><button class="p" id="conf">Conferma il mese</button><button id="riapri">Riapri</button><button id="stima">Stima i mesi mancanti del ${anno}</button></div></div><div class="row no" id="azioni"><button id="copia">Copia le voci fisse dal mese precedente</button><button id="svuota">Svuota</button></div>
   <p class="dim s">In grigio il valore di ${NOMI[mens].toLowerCase()} ${anno - 1}. Puoi scrivere anche una somma, per esempio 6,42+55.</p>
   ${sez('Retribuzione', ['imp', 'non'])}${sez('Rimborsi', ['rim'])}${sez('Trattenute', ['prev', 'fisc'])}
   <section><h3>Imponibile</h3>${riga('_imp', 'Imponibile in busta, se diverso dal calcolo', r.imp)}</section>
@@ -256,9 +264,15 @@ function vMese() {
 }
 function totali() {
   const e = $('#tot'); if (!e) return; const c = calcola(S, [k0()]), p = calcola(S, [chiave(anno - 1, mens)]), d = c.netto - p.netto;
-  e.innerHTML = `<div class="riga"><div>Netto</div><div class="num">${eur(c.netto)}</div></div><dl class="kv">${[['Lordo', c.lordo], ['Imponibile', c.imponibile], ['Trattenute', c.tratt], ['Netto reale', c.reale], ['Netto senza rimborsi', c.senza]].map(([n, v]) => `<div><dt>${n}</dt><dd>${fE.format(v)}</dd></div>`).join('')}<div><dt>Tasse su imponibile</dt><dd>${fmtMis(c.perc, 'perc')}</dd></div><div><dt>Su ${anno - 1}</dt><dd class="${cls(d)}">${c.piena && p.piena ? seg(d) + ' (' + pct(variaz(c.netto, p.netto)) + ')' : '–'}</dd></div></dl>`;
+  e.innerHTML = `<div class="riga"><div>Netto</div><div class="num">${eur(c.netto)}</div></div>${c.stima ? '<p class="s">Stima</p>' : ''}<dl class="kv">${[['Lordo', c.lordo], ['Imponibile', c.imponibile], ['Trattenute', c.tratt], ['Netto reale', c.reale], ['Netto senza rimborsi', c.senza]].map(([n, v]) => `<div><dt>${n}</dt><dd>${fE.format(v)}</dd></div>`).join('')}<div><dt>Tasse su imponibile</dt><dd>${fmtMis(c.perc, 'perc')}</dd></div><div><dt>Su ${anno - 1}</dt><dd class="${cls(d)}">${c.piena && p.piena ? seg(d) + ' (' + pct(variaz(c.netto, p.netto)) + ')' : '–'}</dd></div></dl>`;
+  const r = S.m[k0()], st = statoM(mens), b = $('#stm'), ok = st === 'ok', divisa = S.voci.l.some(v => v.g && r?.v[v.id]);
+  b.className = 'stm ' + st; $('b', b).textContent = NOMI_ST[st] + (st === 'st' && r.ed ? ', modificata da te' : '');
+  $('p', b).textContent = { '': 'Inserisci i dati della busta paga, oppure parti da una stima.', ap: 'Quando i dati sono definitivi, conferma il mese per bloccarlo.', st: 'Correggi gli importi quando arriva la busta paga, poi conferma.', ok: 'Il mese è bloccato. Riaprilo per modificarlo.' }[st];
+  $('#conf').hidden = !st || ok; $('#riapri').hidden = !ok; $('#stima').hidden = !!st; $('#azioni').hidden = ok;
+  $$('.campi input,.campi textarea,.campi .pm').forEach(i => i.disabled = ok); if (divisa) $('#i-base').disabled = true;
+  if ($('#somma')) $('#somma').textContent = eur(c.voci.base);
 }
-function modifica(f) { const r = structuredClone(S.m[k0()] || { v: {} }); f(r); r.t = Date.now(); S.m[k0()] = r; salva(); totali(); $(`#mesi [data-k="${mens}"]`)?.classList.toggle('f', !!Object.keys(r.v).length); }
+function modifica(f) { $('#toast').hidden = true; const r = structuredClone(S.m[k0()] || { v: {} }); if (r.st === 'ok') return; f(r); if (r.st === 's') r.ed = 1; r.t = Date.now(); S.m[k0()] = r; salva(); totali(); const b = $(`#mesi [data-k="${mens}"]`); if (b) b.className = statoM(mens); }
 function dMese() {
   totali(); lega('anno', v => anno = +v); $$('#mesi button').forEach(b => b.onclick = () => { mens = +b.dataset.k; disegna(); $(`#mesi [data-k="${mens}"]`).focus(); });
   $$('.campi input').forEach(i => {
@@ -275,20 +289,24 @@ function dMese() {
   $('#nota').onchange = e => modifica(r => { if (e.target.value.trim()) r.nota = e.target.value.trim(); else delete r.nota; });
   $('#copia').onclick = () => {
     let a = anno, m = mens > 12 ? mens === 14 ? 6 : 12 : mens - 1; if (!m) { a--; m = 12; } const p = S.m[chiave(a, m)];
-    const ids = RICORRENTI.filter(id => p?.v[id] && !S.m[k0()]?.v[id]); if (!ids.length) return toast(`Niente da copiare da ${NOMI[m].toLowerCase()} ${a}.`);
-    cambia(() => { const r = structuredClone(S.m[k0()] || { v: {} }); ids.forEach(id => r.v[id] = p.v[id]); r.t = Date.now(); S.m[k0()] = r; }, `Copiate ${ids.length} voci da ${NOMI[m].toLowerCase()} ${a}`);
+    const ids = [...RICORRENTI, ...S.voci.l.filter(v => v.g).map(v => v.id)].filter(id => p?.v[id] && !S.m[k0()]?.v[id]); if (!ids.length) return toast(`Niente da copiare da ${NOMI[m].toLowerCase()} ${a}.`);
+    cambia(() => { const r = structuredClone(S.m[k0()] || { v: {} }); ids.forEach(id => r.v[id] = p.v[id]); if (r.st === 's') r.ed = 1; r.t = Date.now(); S.m[k0()] = r; }, `Copiate ${ids.length} voci da ${NOMI[m].toLowerCase()} ${a}`);
   };
+  const segna = st => { const { st: _, ed, ...r } = structuredClone(S.m[k0()]); S.m[k0()] = { ...r, ...(st && { st }), t: Date.now() }; };
+  $('#conf').onclick = () => cambia(() => { segna('ok'); for (const a of [anno, anno + 1]) if (ORDINE.some(k => { const r = S.m[chiave(a, k)]; return r?.st === 's' && !r.ed; })) { const prima = { ...S.m }, o = stima(S, a), t = Date.now(); for (const k in o) if (!vuota(prima[k])) S.m[k] = { ...o[k], t, ...(prima[k].nota && { nota: prima[k].nota }) }; } }, `${NOMI[mens]} ${anno} confermato`);
+  $('#riapri').onclick = () => cambia(() => segna(''), `${NOMI[mens]} ${anno} riaperto`);
+  $('#stima').onclick = stimaAnno;
   $('#svuota').onclick = () => cambia(() => S.m[k0()] = { v: {}, t: Date.now() }, `${NOMI[mens]} ${anno} svuotato`);
 }
 
 // ---------- Anno ----------
 function vAnno() {
   const C = ORDINE.map(k => calcola(S, [chiave(anno, k)])), T = calcAnno(S, anno), n = MESI.filter((_, i) => calcMese(S, anno, i + 1).piena).length || 1;
-  const r = (nome, f, c = '', fm = x => x ? fE.format(x) : '') => `<tr class="${c}"><td>${esc(nome)}</td>${C.map(x => `<td>${x.piena ? fm(f(x)) : ''}</td>`).join('')}<td><b>${fm(f(T))}</b></td><td>${fm === fp ? '' : fm(f(T) / n)}</td></tr>`, fp = x => x == null ? '–' : f1.format(x) + '%';
-  const usate = ks => S.voci.l.filter(v => ks.includes(v.k) && T.voci[v.id]).map(v => r(v.n, x => x.voci[v.id])).join(''), z = t => `<tr class="sez"><td>${t}</td><td colspan="16"></td></tr>`;
+  const r = (nome, f, c = '', fm = x => x ? fE.format(x) : '') => `<tr class="${c}"><td>${esc(nome)}</td>${C.map(x => `<td${x.stima ? ' class="sti"' : ''}>${x.piena ? fm(f(x)) : ''}</td>`).join('')}<td><b>${fm(f(T))}</b></td><td>${fm === fp ? '' : fm(f(T) / n)}</td></tr>`, fp = x => x == null ? '–' : f1.format(x) + '%';
+  const usate = ks => S.voci.l.filter(v => ks.includes(v.k) && T.voci[v.id]).map(v => r(v.n, x => x.voci[v.id], v.g ? 'cmp' : '')).join(''), z = t => `<tr class="sez"><td>${t}</td><td colspan="16"></td></tr>`;
   const note = ORDINE.map(k => [k, S.m[chiave(anno, k)]?.nota]).filter(x => x[1]);
   return `<div class="wrap"><div class="row sp"><h1>Anno ${anno}</h1>${selAnno()}</div>
-  <section><p class="dim s" style="margin-bottom:10px">Tocca un mese per modificarlo. La media è calcolata sui ${n} mesi compilati.</p><div class="scroll"><table><thead><tr><th>Voce</th>${ORDINE.map(k => `<th><button data-m="${k}">${k === 13 ? '13ª' : k === 14 ? '14ª' : NOMI[k].slice(0, 3)}</button></th>`).join('')}<th>Totale</th><th>Media</th></tr></thead><tbody>
+  <section><p class="dim s" style="margin-bottom:10px">Tocca un mese per modificarlo. La media è calcolata sui ${n} mesi compilati.${T.stima ? ' In corsivo le stime, comprese nei totali.' : ''}</p>${daStimare(S, anno).length ? `<div class="row" style="margin-bottom:14px"><button data-stima>${daStimare(S, anno).some(k => vuota(S.m[k])) ? 'Stima i mesi mancanti' : 'Ricalcola le stime'}</button></div>` : ''}<div class="scroll"><table><thead><tr><th>Voce</th>${ORDINE.map(k => `<th><button data-m="${k}">${chip(k)}</button></th>`).join('')}<th>Totale</th><th>Media</th></tr></thead><tbody>
   ${z('Retribuzione')}${usate(['imp', 'non'])}${z('Rimborsi')}${usate(['rim'])}${r('Totale lordo', x => x.lordo, 'tot')}${r('Imponibile', x => x.imponibile)}${z('Trattenute')}${usate(['prev', 'fisc'])}${r('Tasse su imponibile', x => x.perc, '', fp)}${r('Totale trattenute', x => x.tratt, 'tot')}${r('Totale netto', x => x.netto, 'tot')}${r('Netto reale', x => x.reale)}${r('Netto senza rimborsi', x => x.senza)}</tbody></table></div></section>
   ${note.length ? `<section><h2>Note</h2>${note.map(([k, t]) => `<p style="margin-top:8px"><b>${NOMI[k]}:</b> ${esc(t)}</p>`).join('')}</section>` : ''}</div>`;
 }
@@ -298,24 +316,24 @@ function vConfronto() {
   const Y = anniConDati(S); if (!Y.length) return vuoto(); let h = '';
   const cel = (n, p, f) => `<td>${n ? f(n) : ''}${p && n ? `<small class="${cls(n - p)}">${pct(variaz(n, p))}</small>` : ''}</td>`;
   if (tab === 'mesi') {
-    const quota = mis === 'perc', dati = Y.map(a => { const u = ultimoMese(S, a); return { a, u, v: MESI.map((_, i) => { const c = calcMese(S, a, i + 1); return c.piena ? valore(c, mis) : null; }), t: valore(calcAnno(S, a), mis) }; });
+    const quota = mis === 'perc', dati = Y.map(a => { const u = ultimoMese(S, a, true); return { a, u, s: MESI.map((_, i) => calcMese(S, a, i + 1).stima), v: MESI.map((_, i) => { const c = calcMese(S, a, i + 1); return c.piena ? valore(c, mis) : null; }), t: valore(calcAnno(S, a), mis) }; });
     const di = a => dati.find(d => d.a === a), pro = d => { let t = 0; return d.v.map((n, i) => i < d.u ? r2(t += n || 0) : null); }, F = n => fmtMis(n, mis);
     const modo = quota && modoT !== 'var' ? 'val' : modoT;
     const righe = dati.map(d => { const p = di(d.a - 1), v = modo === 'prog' ? pro(d) : d.v, pv = p && (modo === 'prog' ? pro(p) : p.v);
-      return `<tr class="${d.a === anno ? 'tot' : ''}"><td>${d.a}</td>${v.map((n, i) => `<td>${n == null ? '' : modo === 'var' ? pv?.[i] != null ? `<span class="${cls(n - pv[i])}">${quota ? seg(n - pv[i], f1) : pct(variaz(n, pv[i]))}</span>` : '–' : F(n)}</td>`).join('')}<td><b>${modo === 'var' ? p && !quota ? pct(variaz(d.t, p.t)) : '–' : F(d.t)}</b></td></tr>`; }).join('');
+      return `<tr class="${d.a === anno ? 'tot' : ''}"><td>${d.a}</td>${v.map((n, i) => `<td${d.s[i] ? ' class="sti"' : ''}>${n == null ? '' : modo === 'var' ? pv?.[i] != null ? `<span class="${cls(n - pv[i])}">${quota ? seg(n - pv[i], f1) : pct(variaz(n, pv[i]))}</span>` : '–' : F(n)}</td>`).join('')}<td><b>${modo === 'var' ? p && !quota ? pct(variaz(d.t, p.t)) : '–' : F(d.t)}</b></td></tr>`; }).join('');
     const med = i => { const x = dati.map(d => d.v[i]).filter(n => n != null); return x.length ? x.reduce((a, b) => a + b, 0) / x.length : null; };
     const A = di(anno), P = di(anno - 1); let sp = 0; const cop = !quota && A && P;
     const diff = MESI.map((_, i) => cop && i < A.u ? r2((A.v[i] || 0) - (P.v[i] || 0)) : null), dp = diff.map(n => n == null ? null : r2(sp += n));
     const rd = (n, x) => `<tr><td>${n}</td>${x.map(v => `<td class="${cls(v)}">${v == null ? '' : seg(v)}</td>`).join('')}<td></td></tr>`;
-    h = `<div class="row">${selMis(true)}${selAnno()}${segm('modoT', modo, quota ? { val: 'Valori', var: 'Differenza' } : { val: 'Valori', prog: 'Progressivo', var: 'Variazione %' })}</div>
+    h = `${dati.some(d => d.s.some(Boolean)) ? '<p class="dim s">In corsivo le stime.</p>' : ''}<div class="row">${selMis(true)}${selAnno()}${segm('modoT', modo, quota ? { val: 'Valori', var: 'Differenza' } : { val: 'Valori', prog: 'Progressivo', var: 'Variazione %' })}</div>
     <div class="scroll"><table><thead><tr><th>Anno</th>${MESI.map((m, i) => `<th>${m.slice(0, 3)}${i === 5 ? ' + 14ª' : i === 11 ? ' + 13ª' : ''}</th>`).join('')}<th>${quota ? 'Anno' : 'Totale'}</th></tr></thead><tbody>${righe}${modo === 'val' ? `<tr class="sez"><td>Media del mese</td>${MESI.map((_, i) => `<td>${med(i) == null ? '' : F(med(i))}</td>`).join('')}<td></td></tr>` : ''}${cop ? `<tr class="sez"><td>${anno} meno ${anno - 1}</td><td colspan="13"></td></tr>${rd('Nel mese', diff)}${rd('Progressivo', dp)}` : ''}</tbody></table></div>`;
   } else if (tab === 'voci') {
     const C = Y.map(a => calcAnno(S, a)), rr = (n, f, c = '', fm = fE.format) => `<tr class="${c}"><td>${esc(n)}</td>${C.map((x, i) => cel(f(x), i && Y[i - 1] === Y[i] - 1 ? f(C[i - 1]) : 0, fm)).join('')}</tr>`;
-    const vs = ks => S.voci.l.filter(v => ks.includes(v.k) && C.some(c => c.voci[v.id])).map(v => rr(v.n, x => x.voci[v.id])).join('');
-    h = `<p class="dim s">Totale di ogni anno, con la variazione sull’anno precedente.</p><div class="scroll"><table><thead><tr><th>Voce</th>${Y.map(a => `<th>${a}</th>`).join('')}</tr></thead><tbody>${vs(['imp', 'non'])}${rr('Parziale retribuzione', x => x.retr, 'tot')}${vs(['rim'])}${rr('Parziale rimborsi', x => x.rimb, 'tot')}${rr('Totale lordo', x => x.lordo, 'tot')}${rr('Imponibile', x => x.imponibile)}${vs(['prev', 'fisc'])}${rr('Tasse su imponibile', x => x.perc, '', x => f1.format(x) + '%')}${rr('Totale trattenute', x => x.tratt, 'tot')}${rr('Totale netto', x => x.netto, 'tot')}${rr('Netto reale', x => x.reale)}${rr('Netto senza rimborsi', x => x.senza)}</tbody></table></div>`;
+    const vs = ks => S.voci.l.filter(v => ks.includes(v.k) && C.some(c => c.voci[v.id])).map(v => rr(v.n, x => x.voci[v.id], v.g ? 'cmp' : '')).join('');
+    h = `<p class="dim s">Totale di ogni anno, con la variazione sull’anno precedente.${C.some(c => c.stima) ? ' * comprende mesi stimati.' : ''}</p><div class="scroll"><table><thead><tr><th>Voce</th>${Y.map((a, i) => `<th>${a}${C[i].stima ? '*' : ''}</th>`).join('')}</tr></thead><tbody>${vs(['imp', 'non'])}${rr('Parziale retribuzione', x => x.retr, 'tot')}${vs(['rim'])}${rr('Parziale rimborsi', x => x.rimb, 'tot')}${rr('Totale lordo', x => x.lordo, 'tot')}${rr('Imponibile', x => x.imponibile)}${vs(['prev', 'fisc'])}${rr('Tasse su imponibile', x => x.perc, '', x => f1.format(x) + '%')}${rr('Totale trattenute', x => x.tratt, 'tot')}${rr('Totale netto', x => x.netto, 'tot')}${rr('Netto reale', x => x.reale)}${rr('Netto senza rimborsi', x => x.senza)}</tbody></table></div>`;
   } else {
     const C = Y.map(a => ({ a, c: calcAnno(S, a) })), rt = c => r2((c.voci.trasf || 0) + (c.voci.km || 0));
-    h = `<p class="dim s">Giorni e chilometri sono ricavati dagli importi: ${fE.format(S.par.trasf)} € a trasferta, ${fE.format(S.par.km)} € al km. Il dettaglio mensile è in “Mesi”, scegliendo Giorni di trasferta o Chilometri.</p><div class="scroll"><table><thead><tr><th>Anno</th><th>Giorni</th><th>Km</th><th>Rimborso</th><th>Differenza</th><th>%</th></tr></thead><tbody>${C.map(({ a, c }, i) => { const p = i && C[i - 1].a === a - 1 ? rt(C[i - 1].c) : null; return `<tr class="${a === anno ? 'tot' : ''}"><td>${a}</td><td>${f1.format(c.giorni)}</td><td>${f0.format(c.kmtot)}</td><td>${fE.format(rt(c))}</td><td class="${p == null ? '' : cls(rt(c) - p)}">${p == null ? '–' : seg(rt(c) - p)}</td><td>${p ? pct(variaz(rt(c), p)) : '–'}</td></tr>`; }).join('')}</tbody></table></div>`;
+    h = `<p class="dim s">Giorni e chilometri sono ricavati dagli importi: ${fE.format(S.par.trasf)} € a trasferta, ${fE.format(S.par.km)} € al km. Il dettaglio mensile è in “Mesi”, scegliendo Giorni di trasferta o Chilometri.${C.some(x => x.c.stima) ? ' * comprende mesi stimati.' : ''}</p><div class="scroll"><table><thead><tr><th>Anno</th><th>Giorni</th><th>Km</th><th>Rimborso</th><th>Differenza</th><th>%</th></tr></thead><tbody>${C.map(({ a, c }, i) => { const p = i && C[i - 1].a === a - 1 ? rt(C[i - 1].c) : null; return `<tr class="${a === anno ? 'tot' : ''}"><td>${a}${c.stima ? '*' : ''}</td><td>${f1.format(c.giorni)}</td><td>${f0.format(c.kmtot)}</td><td>${fE.format(rt(c))}</td><td class="${p == null ? '' : cls(rt(c) - p)}">${p == null ? '–' : seg(rt(c) - p)}</td><td>${p ? pct(variaz(rt(c), p)) : '–'}</td></tr>`; }).join('')}</tbody></table></div>`;
   }
   return `<div class="wrap"><div class="row sp"><h1>Confronto</h1>${segm('tab', tab, { mesi: 'Mesi', voci: 'Voci', trasf: 'Trasferte' })}</div>${h}</div>`;
 }
@@ -328,10 +346,11 @@ function vImpostazioni() {
     : `<p>Questo browser non può tenere collegato un file. Invia la copia a MEGA dopo le modifiche e aprila da MEGA quando cambi dispositivo: i mesi vengono uniti, non sovrascritti.</p>`;
   return `<div class="wrap"><h1>Opzioni</h1><div class="imp">
   <section><h2>File su MEGA</h2>${f}<div class="row"><button id="invia">Invia o salva una copia</button><button id="apri">Unisci da una copia</button></div></section>
-  <section><h2>Importa ed esporta</h2><p>L’importazione legge i fogli con il nome di un anno e sostituisce i mesi già presenti. Prima di confermare vedi il controllo dei totali.</p><div class="row"><button data-xls>Importa da Excel</button><button id="csv">Esporta in CSV</button></div><p class="dim s">Il CSV si apre con Excel e non è cifrato.</p></section>
+  <section><h2>Importa ed esporta</h2><p>L’importazione legge i fogli con il nome di un anno e sostituisce i mesi già presenti, tranne quelli confermati. Prima di confermare vedi il controllo dei totali.</p><div class="row"><button data-xls>Importa da Excel</button><button id="csv">Esporta in CSV</button></div><p class="dim s">Il CSV si apre con Excel e non è cifrato.</p></section>
   <section><h2>Accesso</h2><p>L’app si blocca dopo 5 minuti senza attività.</p><div class="row"><button id="bio">${V.bio ? 'Disattiva l’impronta' : 'Attiva l’impronta'}</button><button id="cpin">Cambia PIN</button><button id="vcod">Mostra il codice di recupero</button></div><p class="dim s" id="bion"></p></section>
   <section><h2>Parametri</h2><div class="par">${[['km', '€ per chilometro'], ['trasf', '€ per trasferta'], ['auto', 'Costo auto, % del rimborso km']].map(([k, n]) => `<label>${n}<input id="p-${k}" data-p="${k}" inputmode="decimal" value="${perCampo(S.par[k])}"></label>`).join('')}</div><p class="dim s">Netto reale = netto meno rimborso 730, spese, rimborsi vari e costo auto.</p></section>
-  <section><h2>Voci del cedolino</h2>${S.voci.l.map((v, i) => `<div class="ve"><input data-vn="${i}" id="vn-${i}" aria-label="Nome della voce" value="${esc(v.n)}"><select data-vk="${i}" id="vk-${i}" aria-label="Tipo di ${esc(v.n)}">${Object.entries(TIPI).map(([k, n]) => `<option value="${k}"${k === v.k ? ' selected' : ''}>${n}</option>`).join('')}</select><button data-vx="${i}"${usate.has(v.id) || VOCI_BASE.some(b => b.id === v.id) ? ' disabled title="Voce usata o di base"' : ''}>Elimina</button></div>`).join('')}<div><button id="vpiu">Aggiungi una voce</button></div></section>
+  <section><h2>Mesi confermati</h2><p>Conferma in una volta tutti i mesi che hai già inserito, dal più vecchio a oggi. Le stime restano escluse e ogni mese si può riaprire.</p><div><button id="confT">Conferma tutti i mesi inseriti</button></div></section>
+  <section><h2>Voci del cedolino</h2><p class="dim s">Le componenti della paga base compaiono dal ${DAL}. Imponibile = voci di retribuzione imponibile meno trattenute previdenziali; se in busta è diverso, scrivilo nel mese.</p>${S.voci.l.map((v, i) => `<div class="ve"><input data-vn="${i}" id="vn-${i}" aria-label="Nome della voce" value="${esc(v.n)}"><select data-vk="${i}" id="vk-${i}" aria-label="Tipo di ${esc(v.n)}"${v.id === 'base' ? ' disabled' : ''}>${Object.entries(TIPI).map(([k, n]) => `<option value="${k}"${k === tipo(v) ? ' selected' : ''}>${n}</option>`).join('')}</select><button data-vx="${i}"${usate.has(v.id) || VOCI_BASE.some(b => b.id === v.id) ? ' disabled title="Voce usata o di base"' : ''}>Elimina</button></div>`).join('')}<div><button id="vpiu">Aggiungi una voce</button></div></section>
   <section><h2>Questo dispositivo</h2><p>Cancella l’archivio dal dispositivo. Il file su MEGA non viene toccato.</p><div><button id="reset">Cancella i dati da questo dispositivo</button></div></section></div></div>`;
 }
 const scarica = (nome, testo, tipo) => { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([testo], { type: tipo })); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 9000); };
@@ -347,14 +366,15 @@ async function dImpostazioni() {
     disegna(); toast(tieni ? 'File collegato' : 'Copia unita'); };
   su('fapri', () => importa(true)); su('apri', () => importa(false));
   su('invia', async () => { const t = await busta(); if (matchMedia('(pointer:coarse)').matches && navigator.canShare) for (const [n, ty] of [['stipendi.json', 'application/json'], ['stipendi.txt', 'text/plain']]) { const f = new File([t], n, { type: ty }); if (navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } } } scarica('stipendi.json', t, 'application/json'); });
-  su('csv', () => { const q = s => /^[=+@-]/.test(s) ? "'" + s : s, out = [['Anno', 'Mensilità', ...S.voci.l.map(v => q(v.n)), 'Lordo', 'Imponibile', 'Trattenute', 'Netto', 'Netto reale', 'Nota']]; for (const a of anniConDati(S)) for (const k of ORDINE) { const r = S.m[chiave(a, k)], c = calcola(S, [chiave(a, k)]); if (c.piena) out.push([a, NOMI[k], ...S.voci.l.map(v => perCampo(c.voci[v.id])), ...[c.lordo, c.imponibile, c.tratt, c.netto, c.reale].map(perCampo), q(r.nota || '')]); } scarica('stipendi.csv', '\ufeff' + out.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n'), 'text/csv'); });
+  su('csv', () => { const q = s => /^[=+@-]/.test(s) ? "'" + s : s, out = [['Anno', 'Mensilità', ...S.voci.l.map(v => q(v.n)), 'Lordo', 'Imponibile', 'Trattenute', 'Netto', 'Netto reale', 'Stato', 'Nota']]; for (const a of anniConDati(S)) for (const k of ORDINE) { const r = S.m[chiave(a, k)], c = calcola(S, [chiave(a, k)]); if (c.piena) out.push([a, NOMI[k], ...S.voci.l.map(v => perCampo(c.voci[v.id])), ...[c.lordo, c.imponibile, c.tratt, c.netto, c.reale].map(perCampo), r.st === 's' ? 'Stima' : r.st === 'ok' ? 'Confermato' : 'Da confermare', q(r.nota || '')]); } scarica('stipendi.csv', '\ufeff' + out.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n'), 'text/csv'); });
   su('bio', async () => { if (!V.bio) return attivaBio(); await coda; delete V.bio; await scrivi('vault', V); disegna(); toast('Impronta disattivata'); });
   su('cpin', async () => { const r = await chiedi({ t: 'Cambia PIN', html: campoPin('pin', 'PIN attuale') + campoPin('npin', 'Nuovo PIN') + campoPin('npin2', 'Ripeti il nuovo PIN'), prova: async v => { try { await svolgi(V.pin, v.pin); } catch { throw new Error('PIN attuale non corretto.'); } pinOk(v.npin); if (v.npin !== v.npin2) throw new Error('I due PIN non coincidono.'); const p = await avvolgi(DK, v.npin); await coda; V.pin = p; await scrivi('vault', V); } }); if (r) toast('PIN cambiato'); });
   su('vcod', async () => { if (await verificaPin('Mostra il codice')) mostraCodice(td.decode(await decifra(DK, V.cod)).match(/.{4}/g).join('-')); });
   su('reset', async () => { const r = await chiedi({ t: 'Cancellare i dati da qui?', html: '<p>Se non hai un file su MEGA o una copia, i dati saranno persi. Scrivi CANCELLA per confermare.</p><label>Conferma<input id="cf" name="cf" autocomplete="off"></label>', ok: 'Cancella', prova: v => { if (v.cf.trim().toUpperCase() !== 'CANCELLA') throw new Error('Scrivi CANCELLA.'); } }); if (r) { await coda; await kv('readwrite', s => s.clear()); DK = S = V = fileH = null; fileOk = false; benvenuto(); } });
-  su('vpiu', async () => { const r = await chiedi({ t: 'Nuova voce', ok: 'Aggiungi', html: `<label>Nome<input id="nn" name="n" required maxlength="50"></label><label>Tipo<select id="nk" name="k">${Object.entries(TIPI).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>` }); if (r) mutaVoci(l => l.splice(l.findLastIndex(v => v.k === r.k) + 1, 0, { id: 'n-' + Date.now().toString(36), n: r.n.trim(), k: r.k })); });
+  su('confT', () => { const t = Date.now(), ks = Object.keys(S.m).filter(k => !vuota(S.m[k]) && !S.m[k].st); if (!ks.length) return toast('Non ci sono mesi da confermare.'); cambia(() => ks.forEach(k => S.m[k] = { ...S.m[k], st: 'ok', t }), ks.length === 1 ? 'Un mese confermato' : `${ks.length} mensilità confermate`); });
+  su('vpiu', async () => { const r = await chiedi({ t: 'Nuova voce', ok: 'Aggiungi', html: `<label>Nome<input id="nn" name="n" required maxlength="50"></label><label>Tipo<select id="nk" name="k">${Object.entries(TIPI).map(([k, n]) => `<option value="${k}"${k === 'imp' ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` }); if (r) mutaVoci(l => l.splice(l.findLastIndex(v => tipo(v) === r.k) + 1, 0, conTipo({ id: 'n-' + Date.now().toString(36), n: r.n.trim() }, r.k))); });
   $$('[data-vn]').forEach(e => e.onchange = () => e.value.trim() && mutaVoci(l => l[e.dataset.vn].n = e.value.trim()));
-  $$('[data-vk]').forEach(e => e.onchange = () => mutaVoci(l => l[e.dataset.vk].k = e.value));
+  $$('[data-vk]').forEach(e => e.onchange = () => mutaVoci(l => l[e.dataset.vk] = conTipo(l[e.dataset.vk], e.value)));
   $$('[data-vx]').forEach(e => e.onclick = () => mutaVoci(l => l.splice(e.dataset.vx, 1)));
   $$('[data-p]').forEach(e => e.onchange = () => { const n = leggiNumero(e.value); if (!(n > 0 || (n === 0 && e.dataset.p === 'auto'))) { e.value = perCampo(S.par[e.dataset.p]); return toast('Valore non valido.'); } S.par = { ...S.par, [e.dataset.p]: n, t: Date.now() }; salva(); });
   if (!V.bio && !await bioDisponibile()) { const b = $('#bio', root); if (b) { b.disabled = true; $('#bion').textContent = location.protocol === 'file:' ? 'L’impronta richiede che l’app sia aperta da un indirizzo https, non da un file.' : 'Nessun lettore di impronta o volto disponibile in questo browser.'; } }
@@ -365,7 +385,7 @@ async function importaExcel() {
   const bene = e => e.excel != null && !e.diversi.length && Math.abs(e.excel - e.app) < 0.02, note = R.esito.flatMap(e => e.note.map(n => `${e.anno}: ${n}`));
   const ok = await chiedi({ t: 'Controlla prima di importare', ok: 'Importa', html: `<p>Il netto ricalcolato dall’app viene confrontato con quello scritto nel foglio.</p><div class="scroll" style="max-height:46vh;overflow:auto"><table><thead><tr><th>Anno</th><th>Mesi</th><th>Netto Excel</th><th>Netto app</th><th>Esito</th></tr></thead><tbody>${R.esito.map(e => `<tr><td>${e.anno}</td><td>${e.mesi}</td><td>${e.excel == null ? '–' : fE.format(e.excel)}</td><td>${fE.format(e.app)}</td><td class="${bene(e) ? 'up' : 'dn'}">${bene(e) ? 'Coincide' : e.diversi.length ? 'Diverso: ' + e.diversi.map(m => m.slice(0, 3)).join(', ') : 'Totale diverso'}</td></tr>`).join('')}</tbody></table></div>${note.length ? `<p class="s">Testi a margine non importati: ${esc(note.join('; '))}</p>` : ''}` });
   if (!ok) return;
-  cambia(() => { S.m = { ...S.m }; for (const k in R.S.m) S.m[k] = { ...R.S.m[k], ...(S.m[k]?.nota && { nota: S.m[k].nota }) }; S.voci = R.S.voci; const a = anniConDati(S); if (a.length) { anno = a.findLast(y => ultimoMese(S, y)) || a.at(-1); mens = ultimoMese(S, anno) || 1; } vista = 'riepilogo'; }, `Importati ${R.esito.length} anni`);
+  cambia(() => { S.m = { ...S.m }; for (const k in R.S.m) if (S.m[k]?.st !== 'ok') S.m[k] = { ...R.S.m[k], ...(S.m[k]?.nota && { nota: S.m[k].nota }) }; S.voci = R.S.voci; const a = anniConDati(S); if (a.length) { anno = a.findLast(y => ultimoMese(S, y)) || a.at(-1); mens = ultimoMese(S, anno) || 1; } vista = 'riepilogo'; }, `Importati ${R.esito.length} anni`);
 }
 
 // ---------- Navigazione ----------
@@ -374,6 +394,7 @@ function disegna() {
   $$('nav [data-v]').forEach(b => b.dataset.v === vista ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   root.innerHTML = `<main>${{ riepilogo: vRiepilogo, mese: vMese, anno: vAnno, confronto: vConfronto, impostazioni: vImpostazioni }[vista]()}</main>`; stato(nota); $('#tip').hidden = true;
   $$('[data-xls]', root).forEach(b => b.onclick = importaExcel); $$('[data-vai]', root).forEach(b => b.onclick = () => vai(b.dataset.vai));
+  $$('[data-stima]', root).forEach(b => b.onclick = stimaAnno);
   if (vista === 'mese') return dMese(); if (vista === 'impostazioni') return dImpostazioni();
   lega('anno', v => anno = +v); lega('mis', v => mis = v); legaSeg('modoG', k => modoG = k); legaSeg('modoT', k => modoT = k); legaSeg('tab', k => tab = k);
   $$('[data-m]', root).forEach(b => b.onclick = () => { mens = +b.dataset.m; vai('mese'); });
