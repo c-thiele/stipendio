@@ -88,7 +88,7 @@ const variaz = (n, p) => p ? (n / p - 1) * 100 * Math.sign(p) : null;
 
 // ---------- Stime ----------
 // Restituisce i mesi mancanti di un anno, stimati. Non tocca mesi inseriti, confermati o stime ritoccate a mano.
-const MEDIE = ['straord','km','trasf','spese'], ESCLUSE = ['arretrati','malattia','inps','cig','r730','vari'], ADDIZ = ['regap','comap','comac'];
+const MEDIE = ['km','trasf','spese'], ESCLUSE = ['straord','arretrati','malattia','inps','cig','r730','vari'], ADDIZ = ['regap','comap','comac'];
 const vuota = r => !r || !Object.keys(r.v).length;
 const daStimare = (S, a) => ORDINE.map(k => chiave(a, k)).filter(k => vuota(S.m[k]) || (S.m[k].st === 's' && !S.m[k].ed));
 function stima(S, anno) {
@@ -97,9 +97,9 @@ function stima(S, anno) {
   const comps = S.voci.l.filter(v => v.g), fisse = ['base', 'superm', 'patto', ...comps.map(v => v.id)], metti = (v, id, n) => { n = r2(n); if (n) v[id] = n; };
   for (let m = 1; m <= 12; m++) {
     const ks = chiaviMese(anno, m), mancano = ks.filter(k => daFare.has(k)); if (!mancano.length) continue;
-    // ultimo mese utile per le voci fisse, ultimi 12 mesi veri per medie e aliquote
-    let rif = null, chi = null; const ult = [];
-    for (let i = 1, a = anno, q = m; i <= 36; i++) { if (!--q) { q = 12; a--; } const r = W.m[chiave(a, q)]; if (!rif && buono(r) && calcola(W, [chiave(a, q)]).voci.base) { rif = r; chi = chiave(a, q); } const c = vero(a, q); if (c && ult.length < 12) ult.push(c); }
+    // ultimo mese utile per le voci fisse, 12 mesi veri per le aliquote, 3 anni per trasferte, km e spese
+    let rif = null, chi = null; const ult = [], tre = [];
+    for (let i = 1, a = anno, q = m; i <= 36; i++) { if (!--q) { q = 12; a--; } const r = W.m[chiave(a, q)]; if (!rif && buono(r) && calcola(W, [chiave(a, q)]).voci.base) { rif = r; chi = chiave(a, q); } const c = vero(a, q); if (c) { tre.push(c); if (ult.length < 12) ult.push(c); } }
     if (!rif) continue;
     const somma = f => ult.reduce((t, c) => t + (f(c) || 0), 0), baseOra = calcola(W, [chi]).voci.base;
     let ap = null, ya = anno; while (!ap && --ya > anno - 6) ap = vero(ya, m);
@@ -113,7 +113,7 @@ function stima(S, anno) {
         for (const x of S.voci.l) if (x.k === 'imp' && x.id !== 'base' && !x.g && !ESCLUSE.includes(x.id)) metti(v, x.id, (ra.r.v[x.id] || 0) * f);
       } else {
         for (const id of fisse) metti(v, id, rif.v[id] || 0);
-        if (ult.length) for (const id of MEDIE) { let n = somma(c => c.voci[id]) / ult.length; const u = id === 'trasf' ? S.par.trasf : id === 'km' ? S.par.km : 0; metti(v, id, u ? Math.round(n / u) * u : n); }
+        if (tre.length) for (const id of MEDIE) { let n = tre.reduce((t, c) => t + (c.voci[id] || 0), 0) / tre.length; const u = id === 'trasf' ? S.par.trasf : id === 'km' ? S.par.km : 0; metti(v, id, u ? Math.round(n / u) * u : n); }
         for (const x of S.voci.l) if (['imp', 'non', 'rim'].includes(x.k) && ![...fisse, ...MEDIE, ...ESCLUSE].includes(x.id)) metti(v, x.id, ra?.r.v[x.id] || 0);
       }
       W.m[key] = { v, st: 's', t: 0 }; out[key] = W.m[key];
