@@ -1,0 +1,8 @@
+# Mai caricare dati personali
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+stipendi*.json
+stipendi*.txt
+node_modules/

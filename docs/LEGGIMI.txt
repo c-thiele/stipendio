@@ -1,0 +1,22 @@
+STIPENDI: come usarla
+
+PROVA SUBITO
+Apri index.html con Chrome o Edge. Funziona con il PIN, ma senza impronta e senza installazione.
+
+INSTALLARLA CON L'IMPRONTA
+Serve un indirizzo https. Pubblica il contenuto di questa cartella su un hosting statico
+(per esempio GitHub Pages o Netlify). Nella cartella c'è solo il programma, nessun dato tuo.
+Poi apri l'indirizzo e scegli:
+- Chrome o Edge su PC: icona "Installa" nella barra degli indirizzi
+- Android: menu di Chrome > Aggiungi a schermata Home / Installa app
+- iPhone: Safari > Condividi > Aggiungi alla schermata Home
+Attiva l'impronta da Opzioni > Accesso.
+I dati sono legati all'indirizzo: se inizi con index.html e poi passi al sito, porta i dati con
+"Invia o salva una copia" e, nel nuovo indirizzo, "Ho già un file dell'app su MEGA".
+
+MEGA
+Da PC (Chrome o Edge): Opzioni > File su MEGA > Crea il file, nella cartella sincronizzata da MEGA.
+Da telefono: "Invia o salva una copia" verso MEGA e "Unisci da una copia" per riceverla.
+
+CODICE DI RECUPERO
+Senza PIN e senza codice i dati non si possono recuperare. Non tenerlo nella cartella MEGA del file.
