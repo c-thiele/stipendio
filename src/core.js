@@ -96,11 +96,12 @@ function unisci(a, b) {
 
 // Calcoli di uno o più cedolini sommati insieme.
 function calcola(S, chiavi) {
-  const o = { lordo: 0, retr: 0, rimb: 0, prev: 0, fisc: 0, imponibile: 0, reale: 0, base: 0, piena: false, stima: false, voci: {} };
+  const o = { lordo: 0, retr: 0, rimb: 0, prev: 0, fisc: 0, imponibile: 0, reale: 0, base: 0, piena: false, stima: false, auto: false, voci: {} };
   for (const k of chiavi) {
     const r = S.m[k]; if (!r) continue;
     let base = 0, prev = 0, toltiReale = 0; const divisa = suddivisa(r);
-    if (r.st === 's' && Object.keys(r.v).length) o.stima = true;
+    // stima = tutto ciò che non è confermato, anche se inserito a mano; auto = calcolata dall'app
+    if (Object.keys(r.v).length) { if (r.st !== 'ok') o.stima = true; if (r.st === 's') o.auto = true; }
     for (const x of S.voci.l) {
       const n = r.v[x.id] || 0; if (!n || (x.id === 'base' && divisa)) continue;
       if (x.g) o.voci[x.g] = (o.voci[x.g] || 0) + n;
@@ -129,8 +130,8 @@ const calcAnno = (S, a, fino = 12) => calcola(S, Array.from({ length: fino }, (_
 const MISURE = { netto: 'Totale netto', reale: 'Netto reale', senza: 'Netto senza rimborsi', lordo: 'Totale lordo', imponibile: 'Imponibile', tratt: 'Totale trattenute', perc: 'Tasse su imponibile (%)', giorni: 'Giorni di trasferta', kmtot: 'Chilometri' };
 const valore = (c, mis) => mis.startsWith('v:') ? (c.voci[mis.slice(2)] || 0) : c[mis];
 const anniConDati = S => [...new Set(Object.keys(S.m).filter(k => Object.keys(S.m[k].v).length).map(k => +k.slice(0, 4)))].sort();
-// Ultimo mese compilato; senza stime, salvo richiesta.
-const ultimoMese = (S, a, stime = false) => { for (let m = 12; m; m--) { const c = calcMese(S, a, m); if (c.piena && (stime || !c.stima)) return m; } return 0; };
+// Ultimo mese compilato; senza le stime dell'app, salvo richiesta.
+const ultimoMese = (S, a, stime = false) => { for (let m = 12; m; m--) { const c = calcMese(S, a, m); if (c.piena && (stime || !c.auto)) return m; } return 0; };
 const variaz = (n, p) => p ? (n / p - 1) * 100 * Math.sign(p) : null;
 
 // ---------- Stime ----------
@@ -140,7 +141,7 @@ const vuota = r => !r || !Object.keys(r.v).length;
 const daStimare = (S, a) => ORDINE.map(k => chiave(a, k)).filter(k => vuota(S.m[k]) || (S.m[k].st === 's' && !S.m[k].ed));
 function stima(S, anno) {
   const W = { ...S, m: { ...S.m } }, out = {}, daFare = new Set(daStimare(S, anno)); for (const k of daFare) delete W.m[k];
-  const buono = r => !vuota(r) && (r.st !== 's' || r.ed), vero = (a, m) => { const c = calcMese(W, a, m); return c.piena && !c.stima ? c : null; };
+  const buono = r => !vuota(r) && (r.st !== 's' || r.ed), vero = (a, m) => { const c = calcMese(W, a, m); return c.piena && !c.auto ? c : null; };
   const comps = S.voci.l.filter(v => v.g), fisse = ['base', 'superm', 'patto', ...comps.map(v => v.id)], metti = (v, id, n) => { n = r2(n); if (n) v[id] = n; };
   for (let m = 1; m <= 12; m++) {
     const mancano = [chiave(anno, m)].filter(k => daFare.has(k)); if (!mancano.length) continue;
