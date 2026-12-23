@@ -1,14 +1,15 @@
 'use strict';
 // ---------- Modello dati e calcoli (nessun accesso a pagina o rete) ----------
 const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
-const NOMI = { 13: 'Tredicesima', 14: 'Quattordicesima' };
-MESI.forEach((m, i) => NOMI[i + 1] = m);
-const ORDINE = [1,2,3,4,5,6,14,7,8,9,10,11,12,13];
+const NOMI = {}; MESI.forEach((m, i) => NOMI[i + 1] = m);
+const ORDINE = [1,2,3,4,5,6,7,8,9,10,11,12];
+const AGGIUNTIVE = { quat: 7, tred: 12 }; // 14ª nella busta di luglio, 13ª in quella di dicembre
 // imp = retribuzione imponibile, non = non imponibile, rim = rimborso, prev = contributi, fisc = tasse
 const TIPI = { base: 'Componente della retribuzione ordinaria', imp: 'Retribuzione imponibile', non: 'Retribuzione fuori imponibile', rim: 'Rimborso', prev: 'Trattenuta previdenziale', fisc: 'Trattenuta fiscale' };
 const VOCI_BASE = [
   ['base','Retribuzione ordinaria','imp'],['straord','Straordinario 15%','imp'],['festiv','Festività non goduta','imp'],
   ['trasf','Trasferta Italia','rim'],['km','Rimborso spese chilometriche','rim'],['spese','Rimborso spese','rim'],['patto','Patto di non concorrenza','imp'],
+  ['quat','Quattordicesima','imp'],['tred','Tredicesima','imp'],
   ['superm','Superminimo','imp'],['arretrati','Contratto anni precedenti','imp'],['premio','Premio','imp'],['malattia','Malattia','imp'],
   ['inps','Indennità INPS / AVIS','imp'],['bonus','Bonus','non'],['cig','Cassa integrazione','non'],['r730','Rimborso 730','rim'],['vari','Rimborsi vari','rim'],
   ['prev','Tratt. previdenziali','prev'],['regap','Add. regionale IRPEF a.p.','fisc'],['comap','Add. comunale IRPEF a.p.','fisc'],['comac','Add. comunale IRPEF a.c.','fisc'],['irpef','Ritenute IRPEF','fisc'],
@@ -37,15 +38,16 @@ function sposta(l, id, passo) {
 // Retribuzione ordinaria di un mese e patto di non concorrenza calcolato in percentuale su di esso.
 const totPaga = (S, r) => { return S.voci.l.reduce((t, v) => t + (v.g ? r?.v[v.id] || 0 : 0), suddivisa(r) ? 0 : r?.v.base || 0); };
 const formulaPatto = (S, r) => r2(totPaga(S, r) * S.par.patto / 100);
-// Il patto non si applica a 13ª e 14ª. Dopo una modifica alla retribuzione ordinaria: aggiorna il patto solo se seguiva la formula o se il mese era vuoto.
-function seguiPatto(S, prima, r, k) {
-  if (!S.par.patto || +k.slice(5) > 12) return;
+// 13ª e 14ª non entrano nel calcolo del patto. Dopo una modifica alla retribuzione ordinaria: aggiorna il patto solo se seguiva la formula o se il mese era vuoto.
+function seguiPatto(S, prima, r) {
+  if (!S.par.patto) return;
   const v = prima?.v.patto || 0, t = totPaga(S, prima);
   if (t ? !v || Math.abs(v - formulaPatto(S, prima)) > 0.011 : v) return;
   const n = formulaPatto(S, r); if (n) r.v.patto = n; else delete r.v.patto;
 }
 // Aggiunge a un archivio più vecchio le voci di base introdotte dopo.
-function completa(S) {
+function completa(S) { completaVoci(S); return fondi(S); }
+function completaVoci(S) {
   if (S.par.patto == null) S.par = { ...S.par, patto: 10 };
   // archivi con nomi e ordine precedenti: una volta sola, senza toccare i nomi scelti a mano
   if ((S.voci.o || 0) < 2) {
@@ -53,8 +55,26 @@ function completa(S) {
     S.voci = { t: S.voci.t, o: 2, l: ordina([...primi, ...l.filter(v => !primi.includes(v))]) };
   }
   const manca = VOCI_BASE.filter(v => !S.voci.l.some(x => x.id === v.id)); if (!manca.length) { const o = ordina(S.voci.l); if (o.some((v, i) => v !== S.voci.l[i])) S.voci = { ...S.voci, l: o }; return S; }
-  const l = S.voci.l.slice(), i = l.findIndex(v => v.id === 'base');
+  const l = S.voci.l.slice(), i = l.findIndex(v => v.id === 'patto');
   l.splice(i + 1, 0, ...manca.map(v => ({ ...v }))); S.voci = { ...S.voci, l: ordina(l) }; return S;
+}
+// Archivi e fogli con 13ª e 14ª come mensilità a parte (chiavi 13 e 14): le unisce alla busta di dicembre e luglio.
+// Il netto dell'anno non cambia: lordo in una voce sola, trattenute e rimborsi sommati a quelli del mese.
+function fondi(S) {
+  for (const k of Object.keys(S.m)) {
+    const id = { 13: 'tred', 14: 'quat' }[k.slice(5)]; if (!id) continue;
+    const r = S.m[k], q = chiave(k.slice(0, 4), AGGIUNTIVE[id]), d = S.m[q], m = { ...S.m }; delete m[k];
+    if (!vuota(r) && !d?.v[id]) {
+      const v = { ...d?.v }, piu = (x, n) => { n = r2((v[x] || 0) + n); if (n) v[x] = n; else delete v[x]; }, vd = vuota(d);
+      piu(id, totPaga(S, r)); for (const x of S.voci.l) if (x.id !== 'base' && !x.g && r.v[x.id]) piu(x.k === 'imp' ? id : x.id, r.v[x.id]);
+      const n = { v, t: Math.max(r.t || 0, d?.t || 0) }, nota = [d?.nota, r.nota].filter(Boolean).join('\n'); if (nota) n.nota = nota;
+      if (r.imp != null || d?.imp != null) n.imp = r2(calcola(S, [q]).imponibile + calcola(S, [k]).imponibile);
+      if (vd ? r.st === 's' : d.st === 's') { n.st = 's'; if (vd ? r.ed : d.ed || r.ed || r.st !== 's') n.ed = 1; } else if (r.st === 'ok' && (vd || d.st === 'ok')) n.st = 'ok';
+      m[q] = n;
+    }
+    S.m = m;
+  }
+  return S;
 }
 const RICORRENTI = ['base','superm','patto','prev','regap','comap','comac','irpef'];
 
@@ -104,10 +124,8 @@ function calcola(S, chiavi) {
   for (const c of ['lordo','retr','rimb','prev','fisc','imponibile','reale','tratt','netto','senza']) o[c] = r2(o[c]);
   return o;
 }
-// Come nel foglio: giugno include la 14ª, dicembre la 13ª.
-const chiaviMese = (a, m) => m === 6 ? [chiave(a, 6), chiave(a, 14)] : m === 12 ? [chiave(a, 12), chiave(a, 13)] : [chiave(a, m)];
-const calcMese = (S, a, m) => calcola(S, chiaviMese(a, m));
-const calcAnno = (S, a, fino = 12) => calcola(S, Array.from({ length: fino }, (_, i) => chiaviMese(a, i + 1)).flat());
+const calcMese = (S, a, m) => calcola(S, [chiave(a, m)]);
+const calcAnno = (S, a, fino = 12) => calcola(S, Array.from({ length: fino }, (_, i) => chiave(a, i + 1)));
 const MISURE = { netto: 'Totale netto', reale: 'Netto reale', senza: 'Netto senza rimborsi', lordo: 'Totale lordo', imponibile: 'Imponibile', tratt: 'Totale trattenute', perc: 'Tasse su imponibile (%)', giorni: 'Giorni di trasferta', kmtot: 'Chilometri' };
 const valore = (c, mis) => mis.startsWith('v:') ? (c.voci[mis.slice(2)] || 0) : c[mis];
 const anniConDati = S => [...new Set(Object.keys(S.m).filter(k => Object.keys(S.m[k].v).length).map(k => +k.slice(0, 4)))].sort();
@@ -125,7 +143,7 @@ function stima(S, anno) {
   const buono = r => !vuota(r) && (r.st !== 's' || r.ed), vero = (a, m) => { const c = calcMese(W, a, m); return c.piena && !c.stima ? c : null; };
   const comps = S.voci.l.filter(v => v.g), fisse = ['base', 'superm', 'patto', ...comps.map(v => v.id)], metti = (v, id, n) => { n = r2(n); if (n) v[id] = n; };
   for (let m = 1; m <= 12; m++) {
-    const ks = chiaviMese(anno, m), mancano = ks.filter(k => daFare.has(k)); if (!mancano.length) continue;
+    const mancano = [chiave(anno, m)].filter(k => daFare.has(k)); if (!mancano.length) continue;
     // ultimo mese utile per le voci fisse, 12 mesi veri per le aliquote
     let rif = null, chi = null; const ult = [];
     for (let i = 1, a = anno, q = m; i <= 36; i++) { if (!--q) { q = 12; a--; } const r = W.m[chiave(a, q)]; if (!rif && buono(r) && calcola(W, [chiave(a, q)]).voci.base) { rif = r; chi = chiave(a, q); } const c = vero(a, q); if (c && ult.length < 12) ult.push(c); }
@@ -135,22 +153,18 @@ function stima(S, anno) {
     const somma = f => ult.reduce((t, c) => t + (f(c) || 0), 0), baseOra = calcola(W, [chi]).voci.base;
     let ap = null, ya = anno; while (!ap && --ya > anno - 6) ap = vero(ya, m);
     for (const key of mancano) {
-      const k = +key.slice(5), v = {};
-      let ra = null, y = anno; while (--y > anno - 6 && !ra) { const r = W.m[chiave(y, k)]; if (buono(r)) ra = { r, y }; }
-      if (k > 12) { // 13ª e 14ª: come l'ultima ricevuta, rapportata alla paga base di oggi
-        if (!ra) continue;
-        const allora = calcola(W, [chiave(ra.y, k === 14 ? 6 : 12)]).voci.base || baseOra, f = baseOra / allora, tot = calcola(W, [chiave(ra.y, k)]).voci.base || 0, parti = suddivisa(rif) ? comps : [{ id: 'base' }, ...comps];
-        for (const c of parti) metti(v, c.id, (rif.v[c.id] || 0) * tot * f / baseOra);
-        for (const x of S.voci.l) if (x.k === 'imp' && x.id !== 'base' && x.id !== 'patto' && !x.g && !ESCLUSE.includes(x.id)) metti(v, x.id, (ra.r.v[x.id] || 0) * f);
-      } else {
-        for (const id of fisse) metti(v, id, rif.v[id] || 0);
-        if (S.par.patto) metti(v, 'patto', formulaPatto(S, { v }));
-        if (tre.length) for (const id of MEDIE) { let n = tre.reduce((t, c) => t + (c.voci[id] || 0), 0) / tre.length; const u = id === 'trasf' ? S.par.trasf : id === 'km' ? S.par.km : 0; metti(v, id, u ? Math.round(n / u) * u : n); }
-        for (const x of S.voci.l) if (['imp', 'non', 'rim'].includes(x.k) && ![...fisse, ...MEDIE, ...ESCLUSE].includes(x.id)) metti(v, x.id, ra?.r.v[x.id] || 0);
-      }
+      const v = {};
+      let ra = null, y = anno; while (--y > anno - 6 && !ra) { const r = W.m[chiave(y, m)]; if (buono(r)) ra = { r, y }; }
+      for (const id of fisse) metti(v, id, rif.v[id] || 0);
+      if (S.par.patto) metti(v, 'patto', formulaPatto(S, { v }));
+      if (tre.length) for (const id of MEDIE) { let n = tre.reduce((t, c) => t + (c.voci[id] || 0), 0) / tre.length; const u = id === 'trasf' ? S.par.trasf : id === 'km' ? S.par.km : 0; metti(v, id, u ? Math.round(n / u) * u : n); }
+      for (const x of S.voci.l) if (['imp', 'non', 'rim'].includes(x.k) && ![...fisse, ...MEDIE, ...ESCLUSE, 'tred', 'quat'].includes(x.id)) metti(v, x.id, ra?.r.v[x.id] || 0);
+      // 13ª e 14ª: come l'ultima ricevuta, rapportata alla retribuzione ordinaria di oggi
+      const ag = Object.keys(AGGIUNTIVE).find(id => AGGIUNTIVE[id] === m);
+      if (ag) for (let a = anno - 1; a > anno - 6; a--) { const r = W.m[chiave(a, m)]; if (buono(r) && r.v[ag]) { metti(v, ag, r.v[ag] * baseOra / (totPaga(S, r) || baseOra)); break; } }
       W.m[key] = { v, st: 's', t: 0 }; out[key] = W.m[key];
     }
-    // trattenute sull'intero mese (con 13ª o 14ª), meno quelle già registrate
+    // trattenute sull'intero mese, 13ª o 14ª comprese
     const dove = mancano.find(k => out[k]); if (!dove) continue;
     const agg = (id, n) => metti(out[dove].v, id, n - (calcMese(W, anno, m).voci[id] || 0)), bs = somma(c => c.base), im = somma(c => c.imponibile);
     for (const x of S.voci.l) if (x.k === 'prev' && bs) agg(x.id, calcMese(W, anno, m).base * somma(c => c.voci[x.id]) / bs);
@@ -276,16 +290,18 @@ function daFogli(fogli, S0) {
       if (fase !== 'prev') { const k = S.voci.l.find(v => v.id === id).k; if (k === 'non' || k === 'rim') fase = k; }
       r.forEach((c, j) => { if (col[j] && typeof c === 'number' && c) rec(col[j]).v[id] = r2(c); else if (typeof c === 'string' && j > (col.tot || 99)) note.push(c); });
     }
+    // nel foglio 13ª e 14ª sono colonne a parte, sommate a dicembre e giugno: confronto con quella regola, poi le unisco
+    const chiaviFoglio = m => [chiave(anno, m), ...(m === 6 ? [chiave(anno, 14)] : m === 12 ? [chiave(anno, 13)] : [])], foglio = m => calcola(S, chiaviFoglio(m));
     // Imponibile scritto a mano o con formula particolare: conservo il valore del foglio.
     if (impRow) for (const c in col) {
       const k = col[c], x = impRow[c]; if (c === 'tot' || typeof x !== 'number' || !x) continue;
-      const ks = k <= 12 ? chiaviMese(anno, k) : [chiave(anno, k)], cc = calcola(S, ks);
+      const ks = k <= 12 ? chiaviFoglio(k) : [chiave(anno, k)], cc = calcola(S, ks);
       if (cc.piena && Math.abs(cc.imponibile - x) > 0.011) { const altri = ks[1] ? calcola(S, [ks[1]]).imponibile : 0; rec(k).imp = r2(x - altri); }
     }
-    const app = calcAnno(S, anno); let diversi = [];
-    for (let m = 1; m <= 12; m++) if (typeof xl.mesi[m] === 'number' && Math.abs(calcMese(S, anno, m).netto - xl.mesi[m]) > 0.011) diversi.push(MESI[m - 1]);
-    esito.push({ anno, mesi: Array.from({ length: 12 }, (_, m) => calcMese(S, anno, m + 1).piena).filter(Boolean).length, app: app.netto, excel: typeof xl.tot === 'number' ? r2(xl.tot) : null, diversi, note });
+    const app = calcola(S, MESI.flatMap((_, i) => chiaviFoglio(i + 1))); let diversi = [];
+    for (let m = 1; m <= 12; m++) if (typeof xl.mesi[m] === 'number' && Math.abs(foglio(m).netto - xl.mesi[m]) > 0.011) diversi.push(MESI[m - 1]);
+    esito.push({ anno, mesi: Array.from({ length: 12 }, (_, m) => foglio(m + 1).piena).filter(Boolean).length, app: app.netto, excel: typeof xl.tot === 'number' ? r2(xl.tot) : null, diversi, note });
   }
   if (!esito.length) throw new Error('Non ho trovato fogli con il nome di un anno (es. 2026) e la colonna VOCE.');
-  return { S, esito };
+  return { S: completa(S), esito };
 }
