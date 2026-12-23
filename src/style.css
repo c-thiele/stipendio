@@ -89,3 +89,5 @@ main{padding-block:calc(72px + env(safe-area-inset-top)) 110px}
 @media print{nav,#toast,.no{display:none!important}.scroll{overflow:visible}}
 #fpatto{margin:0;max-width:none;padding:4px 0;border-bottom:1px solid var(--line)}#fpatto button{min-height:32px}
 tr.par td small{color:inherit}
+.tra .dx{text-align:right}.tra tr.gg>*{border-bottom:0;padding-bottom:0}tr.on>td:first-child{font-weight:700;color:var(--blu)}
+@media(max-width:420px){nav button[data-v]{font-size:11.5px;padding-inline:0}}
