@@ -87,3 +87,4 @@ main{padding-block:calc(72px + env(safe-area-inset-top)) 110px}
 .c{grid-template-columns:minmax(0,1fr) 146px}.c .pr{grid-column:1;grid-row:2;text-align:left;margin-top:-12px}.c .in{grid-row:1/3;grid-column:2}
 .bars>div{grid-template-columns:40px minmax(0,1fr) 88px 62px;font-size:14px;gap:8px}.ve{grid-template-columns:minmax(0,1fr) 92px}.ve input{grid-column:1/3}}
 @media print{nav,#toast,.no{display:none!important}.scroll{overflow:visible}}
+#fpatto{margin:0;max-width:none;padding:4px 0;border-bottom:1px solid var(--line)}#fpatto button{min-height:32px}

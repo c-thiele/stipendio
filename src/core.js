@@ -21,8 +21,19 @@ VOCI_BASE.splice(1, 0, ...COMPONENTI);
 const tipo = v => v.g ? 'base' : v.k;
 const conTipo = (v, t) => { const { g, da, ...r } = v; return t === 'base' ? { ...r, k: 'imp', g: 'base', da: DAL } : { ...r, k: t }; };
 const visibile = (v, a, r) => !v.da || a >= v.da || !!r?.v[v.id];
+// Totale paga di un mese e patto di non concorrenza calcolato in percentuale su di esso.
+const totPaga = (S, r) => { const c = S.voci.l.filter(v => v.g && r?.v[v.id]); return c.length ? c.reduce((t, v) => t + r.v[v.id], 0) : r?.v.base || 0; };
+const formulaPatto = (S, r) => r2(totPaga(S, r) * S.par.patto / 100);
+// Dopo una modifica al totale paga: aggiorna il patto solo se seguiva la formula o se il mese era vuoto.
+function seguiPatto(S, prima, r, k) {
+  if (!S.par.patto || (+k.slice(5) > 12 && !S.m[chiave(k.slice(0, 4) - 1, +k.slice(5))]?.v.patto)) return;
+  const v = prima?.v.patto || 0, t = totPaga(S, prima);
+  if (t ? !v || Math.abs(v - formulaPatto(S, prima)) > 0.011 : v) return;
+  const n = formulaPatto(S, r); if (n) r.v.patto = n; else delete r.v.patto;
+}
 // Aggiunge a un archivio più vecchio le voci di base introdotte dopo.
 function completa(S) {
+  if (S.par.patto == null) S.par = { ...S.par, patto: 10 };
   // nomi delle prime versioni: "Paga base" indicava il totale
   const nuovi = { base: ['Paga base', 'Totale paga'], 'b-min': ['Minimo contrattuale', 'Paga base'] };
   if (S.voci.l.some(v => nuovi[v.id]?.[0] === v.n)) S.voci = { t: S.voci.t, l: S.voci.l.map(v => nuovi[v.id]?.[0] === v.n ? { ...v, n: nuovi[v.id][1] } : v) };
@@ -32,7 +43,7 @@ function completa(S) {
 }
 const RICORRENTI = ['base','superm','patto','prev','regap','comap','comac','irpef'];
 
-const nuovoStato = () => ({ v: 1, voci: { t: 0, l: VOCI_BASE.map(v => ({ ...v })) }, par: { t: 0, km: 0.4, trasf: 15, auto: 12 }, m: {} });
+const nuovoStato = () => ({ v: 1, voci: { t: 0, l: VOCI_BASE.map(v => ({ ...v })) }, par: { t: 0, km: 0.4, trasf: 15, auto: 12, patto: 10 }, m: {} });
 const chiave = (a, k) => `${a}-${String(k).padStart(2, '0')}`;
 const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -116,8 +127,10 @@ function stima(S, anno) {
         const allora = calcola(W, [chiave(ra.y, k === 14 ? 6 : 12)]).voci.base || baseOra, f = baseOra / allora, tot = calcola(W, [chiave(ra.y, k)]).voci.base || 0, div = comps.some(c => rif.v[c.id]);
         if (div) for (const c of comps) metti(v, c.id, (rif.v[c.id] || 0) * tot * f / baseOra); else metti(v, 'base', tot * f);
         for (const x of S.voci.l) if (x.k === 'imp' && x.id !== 'base' && !x.g && !ESCLUSE.includes(x.id)) metti(v, x.id, (ra.r.v[x.id] || 0) * f);
+        if (S.par.patto && ra.r.v.patto) metti(v, 'patto', formulaPatto(S, { v }));
       } else {
         for (const id of fisse) metti(v, id, rif.v[id] || 0);
+        if (S.par.patto) metti(v, 'patto', formulaPatto(S, { v }));
         if (tre.length) for (const id of MEDIE) { let n = tre.reduce((t, c) => t + (c.voci[id] || 0), 0) / tre.length; const u = id === 'trasf' ? S.par.trasf : id === 'km' ? S.par.km : 0; metti(v, id, u ? Math.round(n / u) * u : n); }
         for (const x of S.voci.l) if (['imp', 'non', 'rim'].includes(x.k) && ![...fisse, ...MEDIE, ...ESCLUSE].includes(x.id)) metti(v, x.id, ra?.r.v[x.id] || 0);
       }
