@@ -5,39 +5,39 @@ const NOMI = { 13: 'Tredicesima', 14: 'Quattordicesima' };
 MESI.forEach((m, i) => NOMI[i + 1] = m);
 const ORDINE = [1,2,3,4,5,6,14,7,8,9,10,11,12,13];
 // imp = retribuzione imponibile, non = non imponibile, rim = rimborso, prev = contributi, fisc = tasse
-const TIPI = { base: 'Componente del totale paga', imp: 'Retribuzione imponibile', non: 'Retribuzione fuori imponibile', rim: 'Rimborso', prev: 'Trattenuta previdenziale', fisc: 'Trattenuta fiscale' };
+const TIPI = { base: 'Componente della retribuzione ordinaria', imp: 'Retribuzione imponibile', non: 'Retribuzione fuori imponibile', rim: 'Rimborso', prev: 'Trattenuta previdenziale', fisc: 'Trattenuta fiscale' };
 const VOCI_BASE = [
-  ['base','Totale paga','imp'],['superm','Superminimo','imp'],['patto','Patto non concorrenza','imp'],['straord','Straordinario','imp'],
-  ['arretrati','Contratto anni precedenti','imp'],['premio','Premio','imp'],['festiv','Festività non godute','imp'],['malattia','Malattia','imp'],
-  ['inps','Indennità INPS / AVIS','imp'],['bonus','Bonus','non'],['cig','Cassa integrazione','non'],
-  ['r730','Rimborso 730','rim'],['km','Rimborso chilometrico','rim'],['trasf','Trasferta','rim'],['spese','Rimborso spese','rim'],['vari','Rimborsi vari','rim'],
+  ['base','Retribuzione ordinaria','imp'],['straord','Straordinario 15%','imp'],['festiv','Festività non goduta','imp'],
+  ['trasf','Trasferta Italia','rim'],['km','Rimborso spese chilometriche','rim'],['spese','Rimborso spese','rim'],['patto','Patto di non concorrenza','imp'],
+  ['superm','Superminimo','imp'],['arretrati','Contratto anni precedenti','imp'],['premio','Premio','imp'],['malattia','Malattia','imp'],
+  ['inps','Indennità INPS / AVIS','imp'],['bonus','Bonus','non'],['cig','Cassa integrazione','non'],['r730','Rimborso 730','rim'],['vari','Rimborsi vari','rim'],
   ['prev','Tratt. previdenziali','prev'],['regap','Add. regionale IRPEF a.p.','fisc'],['comap','Add. comunale IRPEF a.p.','fisc'],['comac','Add. comunale IRPEF a.c.','fisc'],['irpef','Ritenute IRPEF','fisc'],
 ].map(([id, n, k]) => ({ id, n, k }));
-// Componenti del totale paga, cioè paga base, contingenza ecc. (g = voce che compongono, da = primo anno in cui compaiono).
-// Se in un mese ne è compilata almeno una, la loro somma sostituisce il totale unico.
+// Componenti della retribuzione ordinaria (g = voce che compongono, da = primo anno in cui compaiono).
 const DAL = 2027;
 const COMPONENTI = [['b-min','Paga base'],['b-cont','Contingenza'],['b-scatti','Scatti di anzianità'],['b-edr','EDR']].map(([id, n]) => ({ id, n, k: 'imp', g: 'base', da: DAL }));
-VOCI_BASE.splice(1, 0, ...COMPONENTI);
+VOCI_BASE.unshift(...COMPONENTI);
+const VECCHI = { base: ['Paga base', 'Totale paga'], 'b-min': ['Minimo contrattuale'], straord: ['Straordinario'], festiv: ['Festività non godute'], trasf: ['Trasferta'], km: ['Rimborso chilometrico'], patto: ['Patto non concorrenza'] };
 const tipo = v => v.g ? 'base' : v.k;
 const conTipo = (v, t) => { const { g, da, ...r } = v; return t === 'base' ? { ...r, k: 'imp', g: 'base', da: DAL } : { ...r, k: t }; };
 const visibile = (v, a, r) => !v.da || a >= v.da || !!r?.v[v.id] || (!COMPONENTI.some(c => c.id === v.id) && Object.keys(S.m).some(k => +k.slice(0, 4) <= a && S.m[k].v[v.id]));
 // Il totale unico è suddiviso solo se c'è la voce Paga base; altrimenti le altre componenti (es. superminimo) vi si aggiungono.
 const suddivisa = r => !!r?.v['b-min'];
 // Gruppi mostrati nel cedolino; l'ordine delle voci è libero dentro ogni gruppo.
-const GRUPPI = { r: 'Retribuzione', base: 'Componenti del totale paga', rim: 'Rimborsi', t: 'Trattenute' };
-const gruppo = v => v.g ? 'base' : v.k === 'rim' ? 'rim' : v.k === 'prev' || v.k === 'fisc' ? 't' : 'r';
-function ordina(l) { // retribuzione (con le componenti subito dopo il totale paga), rimborsi, trattenute
+const GRUPPI = { base: 'Componenti della retribuzione ordinaria', r: 'Retribuzione e rimborsi', t: 'Trattenute' };
+const gruppo = v => v.g ? 'base' : v.k === 'prev' || v.k === 'fisc' ? 't' : 'r';
+function ordina(l) { // competenze (con le componenti subito sopra la retribuzione ordinaria), poi trattenute
   const di = g => l.filter(v => gruppo(v) === g);
-  return [...di('r').flatMap(v => v.id === 'base' ? [v, ...di('base')] : [v]), ...di('rim'), ...di('t')];
+  return [...di('r').flatMap(v => v.id === 'base' ? [...di('base'), v] : [v]), ...di('t')];
 }
 function sposta(l, id, passo) {
   const v = l.find(x => x.id === id), g = l.filter(x => gruppo(x) === gruppo(v)), altra = g[g.indexOf(v) + passo]; if (!altra) return l;
   const i = l.indexOf(v), j = l.indexOf(altra), o = l.slice(); o[i] = altra; o[j] = v; return ordina(o);
 }
-// Totale paga di un mese e patto di non concorrenza calcolato in percentuale su di esso.
+// Retribuzione ordinaria di un mese e patto di non concorrenza calcolato in percentuale su di esso.
 const totPaga = (S, r) => { return S.voci.l.reduce((t, v) => t + (v.g ? r?.v[v.id] || 0 : 0), suddivisa(r) ? 0 : r?.v.base || 0); };
 const formulaPatto = (S, r) => r2(totPaga(S, r) * S.par.patto / 100);
-// Il patto non si applica a 13ª e 14ª. Dopo una modifica al totale paga: aggiorna il patto solo se seguiva la formula o se il mese era vuoto.
+// Il patto non si applica a 13ª e 14ª. Dopo una modifica alla retribuzione ordinaria: aggiorna il patto solo se seguiva la formula o se il mese era vuoto.
 function seguiPatto(S, prima, r, k) {
   if (!S.par.patto || +k.slice(5) > 12) return;
   const v = prima?.v.patto || 0, t = totPaga(S, prima);
@@ -47,16 +47,18 @@ function seguiPatto(S, prima, r, k) {
 // Aggiunge a un archivio più vecchio le voci di base introdotte dopo.
 function completa(S) {
   if (S.par.patto == null) S.par = { ...S.par, patto: 10 };
-  // nomi delle prime versioni: "Paga base" indicava il totale
-  const nuovi = { base: ['Paga base', 'Totale paga'], 'b-min': ['Minimo contrattuale', 'Paga base'] };
-  if (S.voci.l.some(v => nuovi[v.id]?.[0] === v.n)) S.voci = { t: S.voci.t, l: S.voci.l.map(v => nuovi[v.id]?.[0] === v.n ? { ...v, n: nuovi[v.id][1] } : v) };
-  const manca = VOCI_BASE.filter(v => !S.voci.l.some(x => x.id === v.id)); if (!manca.length) { const o = ordina(S.voci.l); if (o.some((v, i) => v !== S.voci.l[i])) S.voci = { t: S.voci.t, l: o }; return S; }
+  // archivi con nomi e ordine precedenti: una volta sola, senza toccare i nomi scelti a mano
+  if ((S.voci.o || 0) < 2) {
+    const l = S.voci.l.map(v => VECCHI[v.id]?.includes(v.n) ? { ...v, n: VOCI_BASE.find(x => x.id === v.id).n } : v), primi = VOCI_BASE.filter(v => !v.g).slice(0, 7).map(v => l.find(x => x.id === v.id)).filter(Boolean);
+    S.voci = { t: S.voci.t, o: 2, l: ordina([...primi, ...l.filter(v => !primi.includes(v))]) };
+  }
+  const manca = VOCI_BASE.filter(v => !S.voci.l.some(x => x.id === v.id)); if (!manca.length) { const o = ordina(S.voci.l); if (o.some((v, i) => v !== S.voci.l[i])) S.voci = { ...S.voci, l: o }; return S; }
   const l = S.voci.l.slice(), i = l.findIndex(v => v.id === 'base');
-  l.splice(i + 1, 0, ...manca.map(v => ({ ...v }))); S.voci = { t: S.voci.t, l: ordina(l) }; return S;
+  l.splice(i + 1, 0, ...manca.map(v => ({ ...v }))); S.voci = { ...S.voci, l: ordina(l) }; return S;
 }
 const RICORRENTI = ['base','superm','patto','prev','regap','comap','comac','irpef'];
 
-const nuovoStato = () => ({ v: 1, voci: { t: 0, l: VOCI_BASE.map(v => ({ ...v })) }, par: { t: 0, km: 0.4, trasf: 15, auto: 12, patto: 10 }, m: {} });
+const nuovoStato = () => ({ v: 1, voci: { t: 0, o: 2, l: VOCI_BASE.map(v => ({ ...v })) }, par: { t: 0, km: 0.4, trasf: 15, auto: 12, patto: 10 }, m: {} });
 const chiave = (a, k) => `${a}-${String(k).padStart(2, '0')}`;
 const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -68,7 +70,7 @@ function unisci(a, b) {
   const altra = o.voci === a.voci ? b.voci : a.voci, ids = new Set(o.voci.l.map(v => v.id)), usate = new Set();
   for (const k in o.m) for (const id in o.m[k].v) usate.add(id);
   const persi = altra.l.filter(v => !ids.has(v.id) && usate.has(v.id));
-  if (persi.length) o.voci = { t: o.voci.t, l: [...o.voci.l, ...persi] };
+  if (persi.length) o.voci = { ...o.voci, l: [...o.voci.l, ...persi] };
   return completa(o);
 }
 
@@ -246,9 +248,9 @@ async function leggiFogli(buf) {
 }
 const norma = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const ALIAS = { 'INDENNITA INPS': 'inps', 'RITENUTE FISCALI': 'irpef', 'ADD REGIONALE IRPEF AP': 'regap', 'ADD COMUNALE IRPEF AP': 'comap', 'ADD COMUNALE IRPEF AC': 'comac' };
-for (const v of VOCI_BASE) ALIAS[norma(v.n)] = v.id;
+for (const v of VOCI_BASE) for (const n of [v.n, ...(VECCHI[v.id] || [])]) ALIAS[norma(n)] = v.id;
 function daFogli(fogli, S0) {
-  const S = nuovoStato(), ora = Date.now(), esito = []; S.par = { ...S0.par }; S.voci = { t: S0.voci.t, l: S0.voci.l.map(v => ({ ...v })) };
+  const S = nuovoStato(), ora = Date.now(), esito = []; S.par = { ...S0.par }; S.voci = { ...S0.voci, l: S0.voci.l.map(v => ({ ...v })) };
   const perNome = { ...ALIAS }; for (const v of S.voci.l) perNome[norma(v.n)] = v.id;
   for (const { anno, righe } of fogli) {
     const ir = righe.findIndex(r => r && r.some(c => norma(c ?? '') === 'VOCE')); if (ir < 0) continue;

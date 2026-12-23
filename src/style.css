@@ -61,7 +61,7 @@ dialog{border:0;border-radius:14px;padding:24px;width:min(560px,calc(100vw - 32p
 .sti{font-style:italic;color:var(--dim)}tr.cmp td:first-child{padding-left:24px}tr.cmp td{color:var(--dim)}
 .b{display:flex}.b i{flex:none}.bars .b i.tr,.leg i.tr{background:repeating-linear-gradient(135deg,var(--h,var(--prec)) 0 3px,transparent 3px 6px)}.bars .on i.tr{--h:var(--acc)}.leg i.tr{--h:#fff}
 .stm{display:grid;gap:12px;padding:14px 16px;border-radius:10px;background:var(--soft)}.stm.st{outline:1px dashed var(--dim)}.stm.ok{box-shadow:inset 0 0 0 2px var(--ok)}
-.grp{padding:12px 0 6px;border-bottom:1px solid var(--ink)}.grp .c:last-child{border:0}
+.grp{padding:12px 0 6px;border-bottom:1px solid var(--ink)}.grp>.row{margin-top:10px;padding:10px 0;font-size:17px}.grp p{margin:8px 0 0}
 input:disabled,textarea:disabled,select:disabled{background:var(--soft);color:var(--dim);opacity:1}
 .band button:not([aria-pressed]){background:#ffffff14;border-color:#ffffff60;color:#fff}
 .wrap.largo{max-width:none;padding-inline:max(16px,2vw)}
