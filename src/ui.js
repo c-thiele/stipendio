@@ -311,7 +311,7 @@ const perCampo = n => n == null ? '' : new Intl.NumberFormat('it-IT', { maximumF
 const riga = (id, n, v, h) => `<div class="c"><label for="i-${esc(id)}">${esc(n)}</label><span class="pr">${h ? fE.format(h) : ''}</span><span class="in"><button class="pm" type="button" tabindex="-1" aria-label="Cambia segno">±</button><input id="i-${esc(id)}" data-c="${esc(id)}" inputmode="decimal" autocomplete="off" value="${perCampo(v)}"></span></div>`;
 function vMese() {
   const r = S.m[k0()] || { v: {} }, div = S.voci.l.some(v => v.g && visibile(v, anno, r));
-  const sez = (t, ks) => `<section><h3>${t}</h3>${S.voci.l.filter(v => ks.includes(v.k) && !v.g).map(v => v.id === 'base' && div ? `<div class="grp"><div class="row sp"><b>${esc(v.n)}</b><b id="somma"></b></div><p class="dim s">Compila le componenti come in busta. La somma è il totale paga; finché sono vuote vale l’importo unico.</p>${S.voci.l.filter(x => x.g && visibile(x, anno, r)).map(x => riga(x.id, x.n, r.v[x.id], hint(x.id))).join('')}${riga('base', 'Totale unico, se non lo suddividi', r.v.base, hint('base'))}</div>` : riga(v.id, v.n, r.v[v.id], hint(v.id)) + (v.id === 'patto' && S.par.patto ? '<p class="row s dim" id="fpatto"><span></span><button class="link" type="button">Applica</button></p>' : '')).join('')}</section>`;
+  const sez = (t, ks) => `<section><h3>${t}</h3>${S.voci.l.filter(v => ks.includes(v.k) && !v.g && (v.id !== 'patto' || mens <= 12 || r.v.patto)).map(v => v.id === 'base' && div ? `<div class="grp"><div class="row sp"><b>${esc(v.n)}</b><b id="somma"></b></div><p class="dim s">Compila le componenti come in busta. La somma è il totale paga; finché sono vuote vale l’importo unico.</p>${S.voci.l.filter(x => x.g && visibile(x, anno, r)).map(x => riga(x.id, x.n, r.v[x.id], hint(x.id))).join('')}${riga('base', 'Totale unico, se non lo suddividi', r.v.base, hint('base'))}</div>` : riga(v.id, v.n, r.v[v.id], hint(v.id)) + (v.id === 'patto' && S.par.patto && mens <= 12 ? '<p class="row s dim" id="fpatto"><span></span><button class="link" type="button">Applica</button></p>' : '')).join('')}</section>`;
   return `<div class="wrap"><div class="row sp"><h1>${NOMI[mens]} ${anno}</h1>${selAnno()}</div>
   <div class="mesi" id="mesi">${ORDINE.map(k => `<button data-k="${k}" class="${statoM(k)}" aria-pressed="${k === mens}" aria-label="${NOMI[k]}, ${NOMI_ST[statoM(k)].toLowerCase()}">${chip(k)}</button>`).join('')}</div>
   <div class="form"><div class="pan" id="tot"></div><div class="campi"><div class="stm" id="stm"><div><b></b><p class="s"></p></div><div class="row"><button class="p" id="conf">Conferma il mese</button><button id="riapri">Riapri</button><button id="stima">Stima i mesi mancanti del ${anno}</button></div></div><div class="row no" id="azioni"><button id="copia">Copia le voci fisse dal mese precedente</button><button id="svuota">Svuota</button></div>
@@ -340,7 +340,7 @@ function dMese() {
       const n = leggiNumero(i.value); i.setAttribute('aria-invalid', Number.isNaN(n)); if (Number.isNaN(n)) return toast('Numero non valido: usa per esempio 1234,56. Non è stato salvato.');
       i.value = perCampo(n);
       modifica(r => { const c = i.dataset.c;
-        if (c === '_imp') { if (n == null) delete r.imp; else r.imp = n; } else { const prima = structuredClone(r); if (n) r.v[c] = n; else delete r.v[c]; if (c === 'base' || S.voci.l.some(v => v.id === c && v.g)) { seguiPatto(S, prima, r, k0()); $('#i-patto').value = perCampo(r.v.patto); } } });
+        if (c === '_imp') { if (n == null) delete r.imp; else r.imp = n; } else { const prima = structuredClone(r); if (n) r.v[c] = n; else delete r.v[c]; if (c === 'base' || S.voci.l.some(v => v.id === c && v.g)) { seguiPatto(S, prima, r, k0()); if ($('#i-patto')) $('#i-patto').value = perCampo(r.v.patto); } } });
     };
     i.onkeydown = e => { if (e.key === 'Enter') { const a = $$('.campi input'); (a[a.indexOf(i) + 1] || i).focus(); if (a.at(-1) === i) i.blur(); } };
   });
@@ -349,7 +349,7 @@ function dMese() {
   $('#nota').onchange = e => modifica(r => { if (e.target.value.trim()) r.nota = e.target.value.trim(); else delete r.nota; });
   $('#copia').onclick = () => {
     let a = anno, m = mens > 12 ? mens === 14 ? 6 : 12 : mens - 1; if (!m) { a--; m = 12; } const p = S.m[chiave(a, m)];
-    const ids = [...RICORRENTI, ...S.voci.l.filter(v => v.g).map(v => v.id)].filter(id => p?.v[id] && !S.m[k0()]?.v[id]); if (!ids.length) return toast(`Niente da copiare da ${NOMI[m].toLowerCase()} ${a}.`);
+    const ids = [...RICORRENTI, ...S.voci.l.filter(v => v.g).map(v => v.id)].filter(id => (id !== 'patto' || mens <= 12) && p?.v[id] && !S.m[k0()]?.v[id]); if (!ids.length) return toast(`Niente da copiare da ${NOMI[m].toLowerCase()} ${a}.`);
     cambia(() => { const r = structuredClone(S.m[k0()] || { v: {} }); ids.forEach(id => r.v[id] = p.v[id]); if (r.st === 's') r.ed = 1; r.t = Date.now(); S.m[k0()] = r; }, `Copiate ${ids.length} voci da ${NOMI[m].toLowerCase()} ${a}`);
   };
   const segna = st => { const { st: _, ed, ...r } = structuredClone(S.m[k0()]); S.m[k0()] = { ...r, ...(st && { st }), t: Date.now() }; };
