@@ -5,24 +5,27 @@ const NOMI = { 13: 'Tredicesima', 14: 'Quattordicesima' };
 MESI.forEach((m, i) => NOMI[i + 1] = m);
 const ORDINE = [1,2,3,4,5,6,14,7,8,9,10,11,12,13];
 // imp = retribuzione imponibile, non = non imponibile, rim = rimborso, prev = contributi, fisc = tasse
-const TIPI = { base: 'Componente della paga base', imp: 'Retribuzione imponibile', non: 'Retribuzione fuori imponibile', rim: 'Rimborso', prev: 'Trattenuta previdenziale', fisc: 'Trattenuta fiscale' };
+const TIPI = { base: 'Componente del totale paga', imp: 'Retribuzione imponibile', non: 'Retribuzione fuori imponibile', rim: 'Rimborso', prev: 'Trattenuta previdenziale', fisc: 'Trattenuta fiscale' };
 const VOCI_BASE = [
-  ['base','Paga base','imp'],['superm','Superminimo','imp'],['patto','Patto non concorrenza','imp'],['straord','Straordinario','imp'],
+  ['base','Totale paga','imp'],['superm','Superminimo','imp'],['patto','Patto non concorrenza','imp'],['straord','Straordinario','imp'],
   ['arretrati','Contratto anni precedenti','imp'],['premio','Premio','imp'],['festiv','Festività non godute','imp'],['malattia','Malattia','imp'],
   ['inps','Indennità INPS / AVIS','imp'],['bonus','Bonus','non'],['cig','Cassa integrazione','non'],
   ['r730','Rimborso 730','rim'],['km','Rimborso chilometrico','rim'],['trasf','Trasferta','rim'],['spese','Rimborso spese','rim'],['vari','Rimborsi vari','rim'],
   ['prev','Tratt. previdenziali','prev'],['regap','Add. regionale IRPEF a.p.','fisc'],['comap','Add. comunale IRPEF a.p.','fisc'],['comac','Add. comunale IRPEF a.c.','fisc'],['irpef','Ritenute IRPEF','fisc'],
 ].map(([id, n, k]) => ({ id, n, k }));
-// Componenti della paga base (g = voce che compongono, da = primo anno in cui compaiono).
-// Se in un mese ne è compilata almeno una, la loro somma sostituisce la paga base unica.
+// Componenti del totale paga, cioè paga base, contingenza ecc. (g = voce che compongono, da = primo anno in cui compaiono).
+// Se in un mese ne è compilata almeno una, la loro somma sostituisce il totale unico.
 const DAL = 2027;
-const COMPONENTI = [['b-min','Minimo contrattuale'],['b-cont','Contingenza'],['b-scatti','Scatti di anzianità'],['b-edr','EDR']].map(([id, n]) => ({ id, n, k: 'imp', g: 'base', da: DAL }));
+const COMPONENTI = [['b-min','Paga base'],['b-cont','Contingenza'],['b-scatti','Scatti di anzianità'],['b-edr','EDR']].map(([id, n]) => ({ id, n, k: 'imp', g: 'base', da: DAL }));
 VOCI_BASE.splice(1, 0, ...COMPONENTI);
 const tipo = v => v.g ? 'base' : v.k;
 const conTipo = (v, t) => { const { g, da, ...r } = v; return t === 'base' ? { ...r, k: 'imp', g: 'base', da: DAL } : { ...r, k: t }; };
 const visibile = (v, a, r) => !v.da || a >= v.da || !!r?.v[v.id];
 // Aggiunge a un archivio più vecchio le voci di base introdotte dopo.
 function completa(S) {
+  // nomi delle prime versioni: "Paga base" indicava il totale
+  const nuovi = { base: ['Paga base', 'Totale paga'], 'b-min': ['Minimo contrattuale', 'Paga base'] };
+  if (S.voci.l.some(v => nuovi[v.id]?.[0] === v.n)) S.voci = { t: S.voci.t, l: S.voci.l.map(v => nuovi[v.id]?.[0] === v.n ? { ...v, n: nuovi[v.id][1] } : v) };
   const manca = VOCI_BASE.filter(v => !S.voci.l.some(x => x.id === v.id)); if (!manca.length) return S;
   const l = S.voci.l.slice(), i = l.findIndex(v => v.id === 'base');
   l.splice(i + 1, 0, ...manca.map(v => ({ ...v }))); S.voci = { t: S.voci.t, l }; return S;
@@ -225,6 +228,8 @@ function daFogli(fogli, S0) {
   for (const { anno, righe } of fogli) {
     const ir = righe.findIndex(r => r && r.some(c => norma(c ?? '') === 'VOCE')); if (ir < 0) continue;
     const cl = righe[ir].findIndex(c => norma(c ?? '') === 'VOCE'), note = [], xl = { mesi: {} };
+    // nel foglio "PAGA BASE" è il totale, a meno che non ci siano anche le altre componenti
+    perNome['PAGA BASE'] = righe.some(r => r && COMPONENTI.slice(1).some(v => norma(v.n) === norma(r[cl] ?? ''))) ? 'b-min' : 'base';
     const colonne = riga => { const o = {}; riga.forEach((c, i) => { const n = norma(c); const m = MESI.findIndex(x => norma(x) === n); if (m >= 0) o[i] = m + 1; else if (n.startsWith('QUATTORD')) o[i] = 14; else if (n.startsWith('TREDICES')) o[i] = 13; else if (n === 'TOTALE') o.tot = i; }); return o; };
     const col = colonne(righe[ir]), rec = k => S.m[chiave(anno, k)] ||= { t: ora, v: {} };
     let fase = 'imp', impRow = null, i = ir + 1;
