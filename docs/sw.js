@@ -1,5 +1,5 @@
 // Conserva l'app per l'uso senza rete. Non tratta mai i dati degli stipendi.
-const C = 'stipendi-2fbe483ebc', F = ['./', 'manifest.webmanifest', 'icona-192.png', 'icona-512.png', 'icona-180.png'];
+const C = 'stipendi-8ad5443095', F = ['./', 'manifest.webmanifest', 'icona-192.png', 'icona-512.png', 'icona-180.png'];
 addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('stipendi-') && x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));
 addEventListener('fetch', e => {

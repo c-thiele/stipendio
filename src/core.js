@@ -20,7 +20,9 @@ const COMPONENTI = [['b-min','Paga base'],['b-cont','Contingenza'],['b-scatti','
 VOCI_BASE.splice(1, 0, ...COMPONENTI);
 const tipo = v => v.g ? 'base' : v.k;
 const conTipo = (v, t) => { const { g, da, ...r } = v; return t === 'base' ? { ...r, k: 'imp', g: 'base', da: DAL } : { ...r, k: t }; };
-const visibile = (v, a, r) => !v.da || a >= v.da || !!r?.v[v.id];
+const visibile = (v, a, r) => !v.da || a >= v.da || !!r?.v[v.id] || (!COMPONENTI.some(c => c.id === v.id) && Object.keys(S.m).some(k => +k.slice(0, 4) <= a && S.m[k].v[v.id]));
+// Il totale unico è suddiviso solo se c'è la voce Paga base; altrimenti le altre componenti (es. superminimo) vi si aggiungono.
+const suddivisa = r => !!r?.v['b-min'];
 // Gruppi mostrati nel cedolino; l'ordine delle voci è libero dentro ogni gruppo.
 const GRUPPI = { r: 'Retribuzione', base: 'Componenti del totale paga', rim: 'Rimborsi', t: 'Trattenute' };
 const gruppo = v => v.g ? 'base' : v.k === 'rim' ? 'rim' : v.k === 'prev' || v.k === 'fisc' ? 't' : 'r';
@@ -33,7 +35,7 @@ function sposta(l, id, passo) {
   const i = l.indexOf(v), j = l.indexOf(altra), o = l.slice(); o[i] = altra; o[j] = v; return ordina(o);
 }
 // Totale paga di un mese e patto di non concorrenza calcolato in percentuale su di esso.
-const totPaga = (S, r) => { const c = S.voci.l.filter(v => v.g && r?.v[v.id]); return c.length ? c.reduce((t, v) => t + r.v[v.id], 0) : r?.v.base || 0; };
+const totPaga = (S, r) => { return S.voci.l.reduce((t, v) => t + (v.g ? r?.v[v.id] || 0 : 0), suddivisa(r) ? 0 : r?.v.base || 0); };
 const formulaPatto = (S, r) => r2(totPaga(S, r) * S.par.patto / 100);
 // Il patto non si applica a 13ª e 14ª. Dopo una modifica al totale paga: aggiorna il patto solo se seguiva la formula o se il mese era vuoto.
 function seguiPatto(S, prima, r, k) {
@@ -75,7 +77,7 @@ function calcola(S, chiavi) {
   const o = { lordo: 0, retr: 0, rimb: 0, prev: 0, fisc: 0, imponibile: 0, reale: 0, base: 0, piena: false, stima: false, voci: {} };
   for (const k of chiavi) {
     const r = S.m[k]; if (!r) continue;
-    let base = 0, prev = 0, toltiReale = 0; const divisa = S.voci.l.some(x => x.g && r.v[x.id]);
+    let base = 0, prev = 0, toltiReale = 0; const divisa = suddivisa(r);
     if (r.st === 's' && Object.keys(r.v).length) o.stima = true;
     for (const x of S.voci.l) {
       const n = r.v[x.id] || 0; if (!n || (x.id === 'base' && divisa)) continue;
@@ -135,8 +137,8 @@ function stima(S, anno) {
       let ra = null, y = anno; while (--y > anno - 6 && !ra) { const r = W.m[chiave(y, k)]; if (buono(r)) ra = { r, y }; }
       if (k > 12) { // 13ª e 14ª: come l'ultima ricevuta, rapportata alla paga base di oggi
         if (!ra) continue;
-        const allora = calcola(W, [chiave(ra.y, k === 14 ? 6 : 12)]).voci.base || baseOra, f = baseOra / allora, tot = calcola(W, [chiave(ra.y, k)]).voci.base || 0, div = comps.some(c => rif.v[c.id]);
-        if (div) for (const c of comps) metti(v, c.id, (rif.v[c.id] || 0) * tot * f / baseOra); else metti(v, 'base', tot * f);
+        const allora = calcola(W, [chiave(ra.y, k === 14 ? 6 : 12)]).voci.base || baseOra, f = baseOra / allora, tot = calcola(W, [chiave(ra.y, k)]).voci.base || 0, parti = suddivisa(rif) ? comps : [{ id: 'base' }, ...comps];
+        for (const c of parti) metti(v, c.id, (rif.v[c.id] || 0) * tot * f / baseOra);
         for (const x of S.voci.l) if (x.k === 'imp' && x.id !== 'base' && x.id !== 'patto' && !x.g && !ESCLUSE.includes(x.id)) metti(v, x.id, (ra.r.v[x.id] || 0) * f);
       } else {
         for (const id of fisse) metti(v, id, rif.v[id] || 0);
