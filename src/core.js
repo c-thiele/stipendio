@@ -21,6 +21,17 @@ VOCI_BASE.splice(1, 0, ...COMPONENTI);
 const tipo = v => v.g ? 'base' : v.k;
 const conTipo = (v, t) => { const { g, da, ...r } = v; return t === 'base' ? { ...r, k: 'imp', g: 'base', da: DAL } : { ...r, k: t }; };
 const visibile = (v, a, r) => !v.da || a >= v.da || !!r?.v[v.id];
+// Gruppi mostrati nel cedolino; l'ordine delle voci è libero dentro ogni gruppo.
+const GRUPPI = { r: 'Retribuzione', base: 'Componenti del totale paga', rim: 'Rimborsi', t: 'Trattenute' };
+const gruppo = v => v.g ? 'base' : v.k === 'rim' ? 'rim' : v.k === 'prev' || v.k === 'fisc' ? 't' : 'r';
+function ordina(l) { // retribuzione (con le componenti subito dopo il totale paga), rimborsi, trattenute
+  const di = g => l.filter(v => gruppo(v) === g);
+  return [...di('r').flatMap(v => v.id === 'base' ? [v, ...di('base')] : [v]), ...di('rim'), ...di('t')];
+}
+function sposta(l, id, passo) {
+  const v = l.find(x => x.id === id), g = l.filter(x => gruppo(x) === gruppo(v)), altra = g[g.indexOf(v) + passo]; if (!altra) return l;
+  const i = l.indexOf(v), j = l.indexOf(altra), o = l.slice(); o[i] = altra; o[j] = v; return ordina(o);
+}
 // Totale paga di un mese e patto di non concorrenza calcolato in percentuale su di esso.
 const totPaga = (S, r) => { const c = S.voci.l.filter(v => v.g && r?.v[v.id]); return c.length ? c.reduce((t, v) => t + r.v[v.id], 0) : r?.v.base || 0; };
 const formulaPatto = (S, r) => r2(totPaga(S, r) * S.par.patto / 100);
@@ -37,9 +48,9 @@ function completa(S) {
   // nomi delle prime versioni: "Paga base" indicava il totale
   const nuovi = { base: ['Paga base', 'Totale paga'], 'b-min': ['Minimo contrattuale', 'Paga base'] };
   if (S.voci.l.some(v => nuovi[v.id]?.[0] === v.n)) S.voci = { t: S.voci.t, l: S.voci.l.map(v => nuovi[v.id]?.[0] === v.n ? { ...v, n: nuovi[v.id][1] } : v) };
-  const manca = VOCI_BASE.filter(v => !S.voci.l.some(x => x.id === v.id)); if (!manca.length) return S;
+  const manca = VOCI_BASE.filter(v => !S.voci.l.some(x => x.id === v.id)); if (!manca.length) { const o = ordina(S.voci.l); if (o.some((v, i) => v !== S.voci.l[i])) S.voci = { t: S.voci.t, l: o }; return S; }
   const l = S.voci.l.slice(), i = l.findIndex(v => v.id === 'base');
-  l.splice(i + 1, 0, ...manca.map(v => ({ ...v }))); S.voci = { t: S.voci.t, l }; return S;
+  l.splice(i + 1, 0, ...manca.map(v => ({ ...v }))); S.voci = { t: S.voci.t, l: ordina(l) }; return S;
 }
 const RICORRENTI = ['base','superm','patto','prev','regap','comap','comac','irpef'];
 
