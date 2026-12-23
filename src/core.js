@@ -14,9 +14,8 @@ const VOCI_BASE = [
   ['prev','Tratt. previdenziali','prev'],['regap','Add. regionale IRPEF a.p.','fisc'],['comap','Add. comunale IRPEF a.p.','fisc'],['comac','Add. comunale IRPEF a.c.','fisc'],['irpef','Ritenute IRPEF','fisc'],
 ].map(([id, n, k]) => ({ id, n, k }));
 const RICORRENTI = ['base','superm','patto','prev','regap','comap','comac','irpef'];
-const FERIE = { f: 'Ferie', x: 'Permessi ex festività', r: 'Permessi ROL/PAR' };
 
-const nuovoStato = () => ({ v: 1, voci: { t: 0, l: VOCI_BASE.map(v => ({ ...v })) }, par: { t: 0, km: 0.4, trasf: 15, auto: 12, ore: 8 }, m: {} });
+const nuovoStato = () => ({ v: 1, voci: { t: 0, l: VOCI_BASE.map(v => ({ ...v })) }, par: { t: 0, km: 0.4, trasf: 15, auto: 12 }, m: {} });
 const chiave = (a, k) => `${a}-${String(k).padStart(2, '0')}`;
 const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -66,7 +65,7 @@ const calcMese = (S, a, m) => calcola(S, chiaviMese(a, m));
 const calcAnno = (S, a, fino = 12) => calcola(S, Array.from({ length: fino }, (_, i) => chiaviMese(a, i + 1)).flat());
 const MISURE = { netto: 'Totale netto', reale: 'Netto reale', senza: 'Netto senza rimborsi', lordo: 'Totale lordo', imponibile: 'Imponibile', tratt: 'Totale trattenute', perc: 'Tasse su imponibile (%)', giorni: 'Giorni di trasferta', kmtot: 'Chilometri' };
 const valore = (c, mis) => mis.startsWith('v:') ? (c.voci[mis.slice(2)] || 0) : c[mis];
-const anniConDati = S => [...new Set(Object.keys(S.m).filter(k => Object.keys(S.m[k].v).length || S.m[k].f).map(k => +k.slice(0, 4)))].sort();
+const anniConDati = S => [...new Set(Object.keys(S.m).filter(k => Object.keys(S.m[k].v).length).map(k => +k.slice(0, 4)))].sort();
 const ultimoMese = (S, a) => { for (let m = 12; m; m--) if (calcMese(S, a, m).piena) return m; return 0; };
 const variaz = (n, p) => p ? (n / p - 1) * 100 * Math.sign(p) : null;
 
@@ -186,18 +185,6 @@ function daFogli(fogli, S0) {
       const k = col[c], x = impRow[c]; if (c === 'tot' || typeof x !== 'number' || !x) continue;
       const ks = k <= 12 ? chiaviMese(anno, k) : [chiave(anno, k)], cc = calcola(S, ks);
       if (cc.piena && Math.abs(cc.imponibile - x) > 0.011) { const altri = ks[1] ? calcola(S, [ks[1]]).imponibile : 0; rec(k).imp = r2(x - altri); }
-    }
-    // Ferie e permessi
-    const fr = righe.findIndex((r, j) => j > i && r && norma(r[cl] ?? '') === 'FERIE');
-    if (fr > 0) {
-      const fc = colonne(righe[fr]); let b = 'f';
-      for (let j = fr + 1; j < righe.length; j++) {
-        const r = righe[j]; if (!r || typeof r[cl] !== 'string') continue; const n = norma(r[cl]);
-        if (n.startsWith('GODUTI NEL')) break;
-        if (n.includes('EX FEST')) b = 'x'; else if (n.includes('ROL')) b = 'r';
-        const p = n.startsWith('ANNO PREC') ? 0 : n.startsWith('MATURAT') ? 1 : n.startsWith('GODUT') ? 2 : -1; if (p < 0) continue;
-        for (const c in fc) if (c !== 'tot' && typeof r[c] === 'number') { const f = rec(fc[c]).f ||= {}; (f[b] ||= [null, null, null])[p] = r2(r[c]); }
-      }
     }
     const app = calcAnno(S, anno); let diversi = [];
     for (let m = 1; m <= 12; m++) if (typeof xl.mesi[m] === 'number' && Math.abs(calcMese(S, anno, m).netto - xl.mesi[m]) > 0.011) diversi.push(MESI[m - 1]);

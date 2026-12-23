@@ -208,17 +208,14 @@ function vRiepilogo() {
   const y = calcAnno(S, anno, m), yp = calcAnno(S, anno - 1, m), quota = mis === 'perc';
   const rig = (t, a, b) => `<div><dt>${t}</dt><dd>${!b.piena || vv(a) == null || vv(b) == null ? '–' : `<span class="${cls(vv(a) - vv(b))}">${seg(vv(a) - vv(b), quota || mis === 'giorni' || mis === 'kmtot' ? f1 : fE)}</span> <span class="dim">${quota ? 'punti' : pct(variaz(vv(a), vv(b)))}</span>`}</dd></div>`;
   const max = Math.max(...tutti.map(a => Math.abs(vv(calcAnno(S, a)) || 0)), 1);
-  const f = [...Array(12)].map((_, i) => 12 - i).find(k => S.m[chiave(anno, k)]?.f), sf = f && saldi(S.m[chiave(anno, f)].f);
   const tot = calcAnno(S, anno), tp = calcAnno(S, anno - 1, m);
   const comp = [['Retribuzione', 'retr'], ['Rimborsi', 'rimb'], ['Trattenute previdenziali', 'prev'], ['Trattenute fiscali', 'fisc'], ['Totale netto', 'netto']];
   return `<div class="band"><div class="wrap">${testa}<div class="hero"><div><p>${nome}, ${nomeM(m).toLowerCase()} ${anno}</p><div class="num">${fmtMis(vv(c), mis)}</div><dl class="kv">
     ${rig('Sul mese precedente', c, pr)}${rig(`Su ${MESI[m - 1].toLowerCase()} ${anno - 1}`, c, ap)}<div><dt>Da gennaio</dt><dd>${fmtMis(vv(y), mis)}</dd></div>${rig(`Sullo stesso periodo ${anno - 1}`, y, yp)}</dl></div>
     <div><div class="row sp"><div class="leg"><span><i style="background:#ff5c97"></i>${anno}</span><span><i style="background:#7f90c4"></i>${anno - 1}</span></div>${quota ? '' : segm('modoG', modoG, { mese: 'Mese', prog: 'Progressivo' })}</div><svg class="ch" id="graf" role="img" aria-label="${esc(nome)} per mese, ${anno} e ${anno - 1}. I valori sono nella vista Confronto."></svg></div></div></div></div>
   <div class="wrap"><div class="two"><section><h2>${nome} per anno</h2><div class="bars">${tutti.slice().reverse().map(a => { const n = vv(calcAnno(S, a)), p = calcAnno(S, a - 1, ultimoMese(S, a)); return `<div class="${a === anno ? 'on' : ''}"><b>${a}</b><div class="b"><i style="width:${Math.max(0, (n || 0) / max * 100)}%"></i></div><span>${fmtMis(n, mis)}</span><span class="${p.piena && !quota ? cls(n - vv(p)) : ''}">${p.piena && !quota ? pct(variaz(n, vv(p))) : ''}</span></div>`; }).join('')}</div><p class="dim s" style="margin-top:12px">Variazione sull’anno precedente. Se un anno non è completo, il confronto è sugli stessi mesi.</p></section>
-  <section><h2>Come si forma il ${anno}</h2><table style="margin-top:12px"><thead><tr><th>Da gennaio a ${MESI[m - 1].toLowerCase()}</th><th>${anno}</th><th>${anno - 1}</th></tr></thead><tbody>${comp.map(([n, k]) => `<tr class="${k === 'netto' ? 'tot' : ''}"><td style="white-space:normal">${n}</td><td>${fE.format(tot[k])}</td><td>${tp.piena ? fE.format(tp[k]) : '–'}</td></tr>`).join('')}</tbody></table>
-  ${sf ? `<h3 style="margin-top:28px">Ferie e permessi residui</h3><p style="margin-top:8px"><b>${f1.format(sf.tot)} ore</b>, pari a ${f1.format(sf.tot / S.par.ore)} giorni, a fine ${MESI[f - 1].toLowerCase()}.</p>` : ''}</section></div></div>`;
+  <section><h2>Come si forma il ${anno}</h2><table style="margin-top:12px"><thead><tr><th>Da gennaio a ${MESI[m - 1].toLowerCase()}</th><th>${anno}</th><th>${anno - 1}</th></tr></thead><tbody>${comp.map(([n, k]) => `<tr class="${k === 'netto' ? 'tot' : ''}"><td style="white-space:normal">${n}</td><td>${fE.format(tot[k])}</td><td>${tp.piena ? fE.format(tp[k]) : '–'}</td></tr>`).join('')}</tbody></table></section></div></div>`;
 }
-const saldi = f => { const s = b => f?.[b] ? r2((f[b][0] || 0) + (f[b][1] || 0) - (f[b][2] || 0)) : null, o = { f: s('f'), x: s('x'), r: s('r') }; o.tot = r2((o.f || 0) + (o.x || 0) + (o.r || 0)); return o; };
 function grafico() {
   const g = $('#graf'); if (!g || !S) return;
   const W = g.clientWidth, H = g.clientHeight, L = 52, B = 26, T = 14, m = ultimoMese(S, anno), prog = modoG === 'prog' && mis !== 'perc'; if (!W) return;
@@ -249,21 +246,17 @@ const perCampo = n => n == null ? '' : new Intl.NumberFormat('it-IT', { maximumF
 const riga = (id, n, v, h) => `<div class="c"><label for="i-${esc(id)}">${esc(n)}</label><span class="pr">${h ? fE.format(h) : ''}</span><span class="in"><button class="pm" type="button" tabindex="-1" aria-label="Cambia segno">±</button><input id="i-${esc(id)}" data-c="${esc(id)}" inputmode="decimal" autocomplete="off" value="${perCampo(v)}"></span></div>`;
 function vMese() {
   const r = S.m[k0()] || { v: {} }, sez = (t, ks) => `<section><h3>${t}</h3>${S.voci.l.filter(v => ks.includes(v.k)).map(v => riga(v.id, v.n, r.v[v.id], hint(v.id))).join('')}</section>`;
-  const fm = mens <= 12, fp = fm && fPrec();
   return `<div class="wrap"><div class="row sp"><h1>${NOMI[mens]} ${anno}</h1>${selAnno()}</div>
   <div class="mesi" id="mesi">${ORDINE.map(k => `<button data-k="${k}" class="${Object.keys(S.m[chiave(anno, k)]?.v || {}).length ? 'f' : ''}" aria-pressed="${k === mens}" aria-label="${NOMI[k]}">${k === 13 ? '13ª' : k === 14 ? '14ª' : NOMI[k].slice(0, 3)}</button>`).join('')}</div>
   <div class="form"><div class="pan" id="tot"></div><div class="campi"><div class="row no"><button id="copia">Copia le voci fisse dal mese precedente</button><button id="svuota">Svuota</button></div>
   <p class="dim s">In grigio il valore di ${NOMI[mens].toLowerCase()} ${anno - 1}. Puoi scrivere anche una somma, per esempio 6,42+55.</p>
   ${sez('Retribuzione', ['imp', 'non'])}${sez('Rimborsi', ['rim'])}${sez('Trattenute', ['prev', 'fisc'])}
   <section><h3>Imponibile</h3>${riga('_imp', 'Imponibile in busta, se diverso dal calcolo', r.imp)}</section>
-  ${fm ? `<section><h3>Ferie e permessi, in ore</h3><div class="fg s dim"><span></span><span>Anno prec.</span><span>Maturate</span><span>Godute</span><b>Saldo</b></div>${Object.entries(FERIE).map(([b, n]) => `<div class="fg"><span>${n}</span>${[0, 1, 2].map(p => `<input data-f="${b}${p}" id="f-${b}${p}" aria-label="${n}, ${['anno precedente', 'maturate', 'godute'][p]}" inputmode="decimal" autocomplete="off" value="${perCampo(r.f?.[b]?.[p])}" placeholder="${fp?.[b]?.[p] != null ? perCampo(fp[b][p]) : ''}">`).join('')}<b data-s="${b}"></b></div>`).join('')}<p class="s dim">Ore maturate e godute sono progressive da gennaio, come in busta paga.</p></section>` : ''}
   <section><h3>Nota</h3><textarea id="nota" aria-label="Nota del mese" style="margin-top:10px">${esc(r.nota || '')}</textarea></section></div></div></div>`;
 }
-const fPrec = () => mens > 1 ? S.m[chiave(anno, mens - 1)]?.f : null;
 function totali() {
   const e = $('#tot'); if (!e) return; const c = calcola(S, [k0()]), p = calcola(S, [chiave(anno - 1, mens)]), d = c.netto - p.netto;
   e.innerHTML = `<div class="riga"><div>Netto</div><div class="num">${eur(c.netto)}</div></div><dl class="kv">${[['Lordo', c.lordo], ['Imponibile', c.imponibile], ['Trattenute', c.tratt], ['Netto reale', c.reale], ['Netto senza rimborsi', c.senza]].map(([n, v]) => `<div><dt>${n}</dt><dd>${fE.format(v)}</dd></div>`).join('')}<div><dt>Tasse su imponibile</dt><dd>${fmtMis(c.perc, 'perc')}</dd></div><div><dt>Su ${anno - 1}</dt><dd class="${cls(d)}">${c.piena && p.piena ? seg(d) + ' (' + pct(variaz(c.netto, p.netto)) + ')' : '–'}</dd></div></dl>`;
-  const s = saldi(S.m[k0()]?.f); $$('[data-s]', root).forEach(b => b.textContent = s[b.dataset.s] == null ? '–' : f1.format(s[b.dataset.s]));
 }
 function modifica(f) { const r = structuredClone(S.m[k0()] || { v: {} }); f(r); r.t = Date.now(); S.m[k0()] = r; salva(); totali(); $(`#mesi [data-k="${mens}"]`)?.classList.toggle('f', !!Object.keys(r.v).length); }
 function dMese() {
@@ -273,9 +266,8 @@ function dMese() {
     i.onchange = () => {
       const n = leggiNumero(i.value); i.setAttribute('aria-invalid', Number.isNaN(n)); if (Number.isNaN(n)) return toast('Numero non valido: usa per esempio 1234,56. Non è stato salvato.');
       i.value = perCampo(n);
-      modifica(r => { const c = i.dataset.c, f = i.dataset.f;
-        if (f) { const o = (r.f ||= {})[f[0]] ||= [null, null, null]; o[f[1]] = n; if (o.every(x => x == null)) delete r.f[f[0]]; if (!Object.keys(r.f).length) delete r.f; }
-        else if (c === '_imp') { if (n == null) delete r.imp; else r.imp = n; } else if (n) r.v[c] = n; else delete r.v[c]; });
+      modifica(r => { const c = i.dataset.c;
+        if (c === '_imp') { if (n == null) delete r.imp; else r.imp = n; } else if (n) r.v[c] = n; else delete r.v[c]; });
     };
     i.onkeydown = e => { if (e.key === 'Enter') { const a = $$('.campi input'); (a[a.indexOf(i) + 1] || i).focus(); if (a.at(-1) === i) i.blur(); } };
   });
@@ -294,13 +286,10 @@ function vAnno() {
   const C = ORDINE.map(k => calcola(S, [chiave(anno, k)])), T = calcAnno(S, anno), n = MESI.filter((_, i) => calcMese(S, anno, i + 1).piena).length || 1;
   const r = (nome, f, c = '', fm = x => x ? fE.format(x) : '') => `<tr class="${c}"><td>${esc(nome)}</td>${C.map(x => `<td>${x.piena ? fm(f(x)) : ''}</td>`).join('')}<td><b>${fm(f(T))}</b></td><td>${fm === fp ? '' : fm(f(T) / n)}</td></tr>`, fp = x => x == null ? '–' : f1.format(x) + '%';
   const usate = ks => S.voci.l.filter(v => ks.includes(v.k) && T.voci[v.id]).map(v => r(v.n, x => x.voci[v.id])).join(''), z = t => `<tr class="sez"><td>${t}</td><td colspan="16"></td></tr>`;
-  const F = MESI.map((_, i) => S.m[chiave(anno, i + 1)]?.f), rf = (nome, f, c = '') => `<tr class="${c}"><td>${nome}</td>${F.map((x, i) => { const v = f(x, i); return `<td>${v == null ? '' : f1.format(v)}</td>`; }).join('')}</tr>`;
-  const goduto = x => ['f', 'x', 'r'].reduce((a, b) => a + (x?.[b]?.[2] || 0), 0);
   const note = ORDINE.map(k => [k, S.m[chiave(anno, k)]?.nota]).filter(x => x[1]);
   return `<div class="wrap"><div class="row sp"><h1>Anno ${anno}</h1>${selAnno()}</div>
   <section><p class="dim s" style="margin-bottom:10px">Tocca un mese per modificarlo. La media è calcolata sui ${n} mesi compilati.</p><div class="scroll"><table><thead><tr><th>Voce</th>${ORDINE.map(k => `<th><button data-m="${k}">${k === 13 ? '13ª' : k === 14 ? '14ª' : NOMI[k].slice(0, 3)}</button></th>`).join('')}<th>Totale</th><th>Media</th></tr></thead><tbody>
   ${z('Retribuzione')}${usate(['imp', 'non'])}${z('Rimborsi')}${usate(['rim'])}${r('Totale lordo', x => x.lordo, 'tot')}${r('Imponibile', x => x.imponibile)}${z('Trattenute')}${usate(['prev', 'fisc'])}${r('Tasse su imponibile', x => x.perc, '', fp)}${r('Totale trattenute', x => x.tratt, 'tot')}${r('Totale netto', x => x.netto, 'tot')}${r('Netto reale', x => x.reale)}${r('Netto senza rimborsi', x => x.senza)}</tbody></table></div></section>
-  ${F.some(Boolean) ? `<section><h2 style="margin-bottom:12px">Ferie e permessi, in ore</h2><div class="scroll"><table><thead><tr><th></th>${MESI.map(m => `<th>${m.slice(0, 3)}</th>`).join('')}</tr></thead><tbody>${Object.entries(FERIE).map(([b, nm]) => `<tr class="sez"><td>${nm}</td><td colspan="12"></td></tr>` + ['Anno precedente', 'Maturate', 'Godute'].map((q, p) => rf(q, x => x?.[b]?.[p])).join('') + rf('Saldo', x => x?.[b] ? saldi(x)[b] : null, 'tot')).join('')}<tr class="sez"><td>Insieme</td><td colspan="12"></td></tr>${rf('Godute nel mese', (x, i) => x ? i ? F[i - 1] ? r2(goduto(x) - goduto(F[i - 1])) : null : goduto(x) : null)}${rf('Saldo totale', x => x ? saldi(x).tot : null, 'tot')}${rf('In giorni', x => x ? saldi(x).tot / S.par.ore : null)}</tbody></table></div></section>` : ''}
   ${note.length ? `<section><h2>Note</h2>${note.map(([k, t]) => `<p style="margin-top:8px"><b>${NOMI[k]}:</b> ${esc(t)}</p>`).join('')}</section>` : ''}</div>`;
 }
 
@@ -341,7 +330,7 @@ function vImpostazioni() {
   <section><h2>File su MEGA</h2>${f}<div class="row"><button id="invia">Invia o salva una copia</button><button id="apri">Unisci da una copia</button></div></section>
   <section><h2>Importa ed esporta</h2><p>L’importazione legge i fogli con il nome di un anno e sostituisce i mesi già presenti. Prima di confermare vedi il controllo dei totali.</p><div class="row"><button data-xls>Importa da Excel</button><button id="csv">Esporta in CSV</button></div><p class="dim s">Il CSV si apre con Excel e non è cifrato.</p></section>
   <section><h2>Accesso</h2><p>L’app si blocca dopo 5 minuti senza attività.</p><div class="row"><button id="bio">${V.bio ? 'Disattiva l’impronta' : 'Attiva l’impronta'}</button><button id="cpin">Cambia PIN</button><button id="vcod">Mostra il codice di recupero</button></div><p class="dim s" id="bion"></p></section>
-  <section><h2>Parametri</h2><div class="par">${[['km', '€ per chilometro'], ['trasf', '€ per trasferta'], ['auto', 'Costo auto, % del rimborso km'], ['ore', 'Ore di un giorno di lavoro']].map(([k, n]) => `<label>${n}<input id="p-${k}" data-p="${k}" inputmode="decimal" value="${perCampo(S.par[k])}"></label>`).join('')}</div><p class="dim s">Netto reale = netto meno rimborso 730, spese, rimborsi vari e costo auto.</p></section>
+  <section><h2>Parametri</h2><div class="par">${[['km', '€ per chilometro'], ['trasf', '€ per trasferta'], ['auto', 'Costo auto, % del rimborso km']].map(([k, n]) => `<label>${n}<input id="p-${k}" data-p="${k}" inputmode="decimal" value="${perCampo(S.par[k])}"></label>`).join('')}</div><p class="dim s">Netto reale = netto meno rimborso 730, spese, rimborsi vari e costo auto.</p></section>
   <section><h2>Voci del cedolino</h2>${S.voci.l.map((v, i) => `<div class="ve"><input data-vn="${i}" id="vn-${i}" aria-label="Nome della voce" value="${esc(v.n)}"><select data-vk="${i}" id="vk-${i}" aria-label="Tipo di ${esc(v.n)}">${Object.entries(TIPI).map(([k, n]) => `<option value="${k}"${k === v.k ? ' selected' : ''}>${n}</option>`).join('')}</select><button data-vx="${i}"${usate.has(v.id) || VOCI_BASE.some(b => b.id === v.id) ? ' disabled title="Voce usata o di base"' : ''}>Elimina</button></div>`).join('')}<div><button id="vpiu">Aggiungi una voce</button></div></section>
   <section><h2>Questo dispositivo</h2><p>Cancella l’archivio dal dispositivo. Il file su MEGA non viene toccato.</p><div><button id="reset">Cancella i dati da questo dispositivo</button></div></section></div></div>`;
 }
