@@ -97,9 +97,11 @@ function stima(S, anno) {
   const comps = S.voci.l.filter(v => v.g), fisse = ['base', 'superm', 'patto', ...comps.map(v => v.id)], metti = (v, id, n) => { n = r2(n); if (n) v[id] = n; };
   for (let m = 1; m <= 12; m++) {
     const ks = chiaviMese(anno, m), mancano = ks.filter(k => daFare.has(k)); if (!mancano.length) continue;
-    // ultimo mese utile per le voci fisse, 12 mesi veri per le aliquote, 3 anni per trasferte, km e spese
-    let rif = null, chi = null; const ult = [], tre = [];
-    for (let i = 1, a = anno, q = m; i <= 36; i++) { if (!--q) { q = 12; a--; } const r = W.m[chiave(a, q)]; if (!rif && buono(r) && calcola(W, [chiave(a, q)]).voci.base) { rif = r; chi = chiave(a, q); } const c = vero(a, q); if (c) { tre.push(c); if (ult.length < 12) ult.push(c); } }
+    // ultimo mese utile per le voci fisse, 12 mesi veri per le aliquote
+    let rif = null, chi = null; const ult = [];
+    for (let i = 1, a = anno, q = m; i <= 36; i++) { if (!--q) { q = 12; a--; } const r = W.m[chiave(a, q)]; if (!rif && buono(r) && calcola(W, [chiave(a, q)]).voci.base) { rif = r; chi = chiave(a, q); } const c = vero(a, q); if (c && ult.length < 12) ult.push(c); }
+    // trasferte, km e spese: media dello stesso mese negli ultimi tre anni disponibili
+    const tre = []; for (let a = anno - 1; a > anno - 7 && tre.length < 3; a--) { const c = vero(a, m); if (c) tre.push(c); }
     if (!rif) continue;
     const somma = f => ult.reduce((t, c) => t + (f(c) || 0), 0), baseOra = calcola(W, [chi]).voci.base;
     let ap = null, ya = anno; while (!ap && --ya > anno - 6) ap = vero(ya, m);
